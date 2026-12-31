@@ -1,0 +1,994 @@
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const PLAN = window.HIM;
+  const BIB = window.BIB;
+  const PROGRAMS = [
+    { id: "krv", name: "개역한글", short: "개역", lang: "ko" },
+    { id: "web", name: "World English Bible", short: "WEB", lang: "en" }
+  ];
+  const ZOOM = "https://washington.zoom.us/j/96571605031";
+  const LEADERS = "https://docs.google.com/document/d/1VHkg-sal9hlBNkIoluUTAHiB_vPncPiIV1jXOjhgon4/edit?tab=t.0";
+  const INSTAGRAM = "https://www.instagram.com/nissi_him/";
+  const LINKTREE = "https://linktr.ee/him2027";
+  const RJ_VIDEOS = "https://www.wtskorea.org/contents/video";
+  const VIDEOS = window.HIM_VIDEOS || { all: [], weeks: {} };
+  const KAKAO = "https://open.kakao.com/o/gq1laz3i";
+  const KAKAO_PW = "him2027";
+  const CONTACT_ID = "yujin_y";
+  // Flip these to show or hide a section. Leave the code in place so a later restore is just a switch.
+  const SHOW_MONTH_SECTION = true;
+  const SHOW_WEEK_ROAD = false;
+  const SHOW_JOURNAL = false;
+
+  const SK = "meletao-settings";
+  const MK = "meletao-meta";
+  const readJSON = (k, d) => {
+    try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k)) || {}); }
+    catch (e) { return Object.assign({}, d); }
+  };
+  const S = readJSON(SK, { lang: null, program: null, onboarded: false, size: "m", rate: "m", name: "" });
+  let M = readJSON(MK, { days: [], read: {}, notes: {} });
+  if (!Array.isArray(M.days)) M.days = [];
+  if (!M.read) M.read = {};
+  if (!M.notes) M.notes = {};
+  if (!M.shared) M.shared = {};
+  const saveS = () => { try { localStorage.setItem(SK, JSON.stringify(S)); } catch (e) {} queueSync(); };
+  const saveM = () => { try { localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {} queueSync(); };
+  const Auth = window.HIMAuth || { user: null, configured: false, init: async () => null, login: () => false, logout: async () => {}, loadProgress: async () => null, saveProgress: async () => false, loadGroup: async () => [] };
+  let groupPeople = [];
+  let syncTimer = 0;
+  function queueSync() {
+    if (!Auth.user) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { syncProgress(); }, 400);
+  }
+  async function syncProgress() {
+    if (!Auth.user) return;
+    await Auth.saveProgress({ settings: S, meta: M, streak: streak() });
+  }
+  function mergeMeta(local, remote) {
+    const a = local || {}, b = remote || {};
+    const read = Object.assign({}, a.read || {}, b.read || {});
+    const shared = Object.assign({}, a.shared || {}, b.shared || {});
+    const notes = Object.assign({}, a.notes || {});
+    Object.keys(b.notes || {}).forEach((id) => {
+      const cur = notes[id], next = b.notes[id];
+      if (!cur || (+next.at || 0) >= (+cur.at || 0)) notes[id] = next;
+    });
+    const days = Array.from(new Set([].concat(a.days || [], b.days || [])));
+    return { days, read, notes, shared };
+  }
+  async function pullProgress() {
+    const remote = await Auth.loadProgress();
+    if (!remote) return;
+    if (remote.meta) M = mergeMeta(M, remote.meta);
+    if (remote.settings) {
+      if (!S.name && remote.settings.name) S.name = remote.settings.name;
+      if (!S.lang && remote.settings.lang) S.lang = remote.settings.lang;
+      if (!S.program && remote.settings.program) S.program = remote.settings.program;
+    }
+    if (Auth.user && Auth.user.name) S.name = Auth.user.name;
+    try { localStorage.setItem(SK, JSON.stringify(S)); localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {}
+    await syncProgress();
+  }
+  async function refreshGroup() {
+    groupPeople = Auth.user ? await Auth.loadGroup() : [];
+    if (ui.view === "soon") render();
+  }
+  const kakaoBtn = (label) => `<button class="btn kakao big" data-act="kakao-login">${ICO.kakao}<span>${label}</span></button>`;
+  function accountHTML() {
+    if (Auth.user) {
+      return `<section class="set"><h3>${t("카카오 로그인", "Kakao login")}</h3>
+        <div class="profile">${avatarHTML(Auth.user.name || S.name, Auth.user.photo, "lg")}<b>${esc(Auth.user.name || S.name || "")}</b></div>
+        <p class="sub">${t("진행 기록이 카카오 계정에 저장됩니다.", "Progress is saved to this Kakao account.")}</p></section>`;
+    }
+    return `<section class="set"><h3>${t("카카오 로그인", "Kakao login")}</h3>
+      <p class="sub">${t("카카오로 로그인해야 합니다.", "You need to log in with Kakao.")}</p>
+      ${kakaoBtn(t("카카오로 로그인", "Log in with Kakao"))}</section>`;
+  }
+  function loginHTML() {
+    return `${church()}<div class="hero"><p class="year">2027</p><h1>[HIM]</h1><p class="tagline">HE IS THE MESSAGE</p>${mark()}<span class="sub">${t("카카오로 로그인해야 합니다.", "You need to log in with Kakao.")}</span></div>
+    ${kakaoBtn(t("카카오로 로그인", "Log in with Kakao"))}`;
+  }
+  const t = (ko, en) => (S.lang === "en" ? en : ko);
+
+  let ui = {
+    view: "login",
+    id: null,
+    back: "home",
+    planMonth: null,
+    planWeek: null,
+    journalEdit: null,
+    cal: null,
+    setup: { program: S.program || "krv" }
+  };
+  const MONTHS = [
+    { n: 1, ko: "1월", en: "January", short: "Jan" },
+    { n: 2, ko: "2월", en: "February", short: "Feb" },
+    { n: 3, ko: "3월", en: "March", short: "Mar" },
+    { n: 4, ko: "4월", en: "April", short: "Apr" },
+    { n: 5, ko: "5월", en: "May", short: "May" },
+    { n: 6, ko: "6월", en: "June", short: "Jun" },
+    { n: 7, ko: "7월", en: "July", short: "Jul" },
+    { n: 8, ko: "8월", en: "August", short: "Aug" },
+    { n: 9, ko: "9월", en: "September", short: "Sep" },
+    { n: 10, ko: "10월", en: "October", short: "Oct" },
+    { n: 11, ko: "11월", en: "November", short: "Nov" },
+    { n: 12, ko: "12월", en: "December", short: "Dec" }
+  ];
+  const THEMES = [
+    { motto: "Solus Christus", book: 42, chapter: 14, verse: 6, ko: "요 14:6", en: "John 14:6" },
+    { motto: "Sola Scriptura", book: 42, chapter: 16, verse: 13, ko: "요 16:13", en: "John 16:13" },
+    { motto: "Sola Scriptura", book: 54, chapter: 3, verse: 16, ko: "딤후 3:16", en: "2 Timothy 3:16" },
+    { motto: "Sola Fide", book: 57, chapter: 11, verse: 6, ko: "히 11:6", en: "Hebrews 11:6" },
+    { motto: "Sola Fide", book: 44, chapter: 1, verse: 17, ko: "롬 1:17", en: "Romans 1:17" },
+    { motto: "Sola Fide", book: 47, chapter: 2, verse: 16, ko: "갈 2:16", en: "Galatians 2:16" },
+    { motto: "Sola Gratia", book: 48, chapter: 2, verse: 8, ko: "엡 2:8", en: "Ephesians 2:8" },
+    { motto: "Sola Gratia", book: 44, chapter: 3, verse: 24, ko: "롬 3:24", en: "Romans 3:24" },
+    { motto: "Sola Gratia", book: 45, chapter: 15, verse: 10, ko: "고전 15:10", en: "1 Corinthians 15:10" },
+    { motto: "Soli Deo Gloria", book: 45, chapter: 10, verse: 31, ko: "고전 10:31", en: "1 Corinthians 10:31" },
+    { motto: "Soli Deo Gloria", book: 42, chapter: 15, verse: 8, ko: "요 15:8", en: "John 15:8" },
+    { motto: "Soli Deo Gloria", book: 18, chapter: 115, verse: 1, ko: "시 115:1", en: "Psalm 115:1" }
+  ];
+
+  const pad = (n) => String(n).padStart(2, "0");
+  const dayKey = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  const todayKey = () => dayKey(new Date());
+  const md = (k) => +k.slice(5, 7) + "/" + +k.slice(8, 10);
+  const weekdayName = (k) => {
+    const [y, m, d] = k.split("-").map(Number);
+    const n = new Date(y, m - 1, d).getDay();
+    return S.lang === "en" ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][n] : ["일", "월", "화", "수", "목", "금", "토"][n];
+  };
+  const dayStamp = (k) => md(k) + " " + weekdayName(k);
+  const todayLabel = () => new Date().toLocaleDateString(S.lang === "en" ? "en-US" : "ko-KR", { month: "long", day: "numeric", weekday: "short" });
+  function weekSunday(k) {
+    const [y, m, d] = k.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() - dt.getDay());
+    return dayKey(dt);
+  }
+  function weekDays() {
+    const sun = weekSunday(focusDay().day.date);
+    const [y, m, d] = sun.split("-").map(Number);
+    const end = new Date(y, m - 1, d + 6);
+    const sat = dayKey(end);
+    return PLAN.days.filter((day) => day.date >= sun && day.date <= sat);
+  }
+  const programName = (id) => (PROGRAMS.find((x) => x.id === id) || {}).name || "";
+  const programShort = (id) => (PROGRAMS.find((x) => x.id === id) || {}).short || programName(id);
+  const eraName = (id) => {
+    const e = PLAN.eras[id];
+    return e ? (S.lang === "en" ? e.en : e.ko) : "";
+  };
+  const passageLabel = (d) => d.passages.map((p) => (S.lang === "en" ? p.en : p.ko)).join(" · ");
+  const dayById = (id) => PLAN.days.find((d) => d.id === id);
+  const isRead = (id) => !!M.read[id];
+  const monthName = (n) => {
+    const m = MONTHS[n - 1];
+    return m ? (S.lang === "en" ? m.en : m.ko) : "";
+  };
+  const calSrc = (n) => "calendars/" + pad(n) + ".jpg";
+  function planMonth() {
+    if (ui.planMonth) return ui.planMonth;
+    const f = focusDay();
+    return f && f.day ? +f.day.date.slice(5, 7) : 1;
+  }
+  function themeMonth() {
+    if ((ui.view === "plan" && SHOW_MONTH_SECTION) || ui.cal) return planMonth();
+    if (ui.view === "read") {
+      const d = dayById(ui.id);
+      if (d) return +d.date.slice(5, 7);
+    }
+    const f = focusDay();
+    return f && f.day ? +f.day.date.slice(5, 7) : 1;
+  }
+  function applyTheme() {
+    const month = themeMonth();
+    document.documentElement.dataset.month = String(month);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#d3f0ef");
+  }
+
+  function markActive() {
+    const k = todayKey();
+    if (!M.days.includes(k)) { M.days.push(k); saveM(); }
+  }
+  function streak() {
+    const k = todayKey();
+    const days = PLAN.days;
+    let end = -1;
+    for (let i = 0; i < days.length; i++) {
+      if (days[i].date <= k || isRead(days[i].id)) end = i;
+    }
+    if (end < 0) return 0;
+    let i = end;
+    if (!isRead(days[i].id)) i--;
+    let n = 0;
+    while (i >= 0 && isRead(days[i].id)) { n++; i--; }
+    return n;
+  }
+  function readStats() {
+    const days = PLAN.days.filter((d) => isRead(d.id));
+    const verses = days.reduce((n, d) => n + versesFor(d).length, 0);
+    return { days: days.length, verses };
+  }
+  function readStatLine() {
+    const { days, verses } = readStats();
+    const loc = S.lang === "en" ? "en-US" : "ko-KR";
+    const v = verses.toLocaleString(loc);
+    const d = days.toLocaleString(loc);
+    return days
+      ? t(v + "절을 " + d + "일 동안 읽었습니다.", "You have read " + v + " verses over " + d + " days.")
+      : t("분량을 읽으면 여기에 기록이 쌓입니다.", "Your reading will show up here.");
+  }
+  function streakHTML() {
+    const n = streak();
+    const focus = focusDay();
+    const note = focus.kind !== "done" && isRead(focus.day.id) ? t("이 분량을 읽었습니다.", "This reading is done.")
+      : n ? t("다음 분량을 읽으면 연속 읽기가 이어집니다.", "Read the next portion to keep the streak.")
+      : t("분량을 읽고 완료하면 연속 읽기가 시작됩니다.", "Finish a reading to start a streak.");
+    return `<section class="streak"><div class="streak-n"><b>${n}</b><span>${n ? `<i aria-hidden="true">🔥</i>` : ""}${t("일 연속 읽기", "day streak")}</span></div>
+      <p class="sub">${note}</p></section>`;
+  }
+  const personName = () => (Auth.user && Auth.user.name) || S.name || t("나", "You");
+  const avatarHTML = (name, photo, size) => {
+    const label = esc(name || t("나", "You"));
+    if (photo) return `<img class="avatar${size ? " " + size : ""}" src="${esc(photo)}" alt="">`;
+    return `<span class="avatar fallback${size ? " " + size : ""}" aria-hidden="true">${esc(String(name || "?").trim().slice(0, 1) || "?")}</span>`;
+  };
+  function hasBatchim(name) {
+    const ch = String(name || "").trim().slice(-1);
+    const code = ch.charCodeAt(0);
+    return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+  }
+  function groupStreaks() {
+    const me = personName();
+    const rows = [{ id: (Auth.user && Auth.user.id) || "me", name: me, photo: (Auth.user && Auth.user.photo) || "", streak: streak(), me: true }];
+    const seen = { [rows[0].id]: true };
+    const others = groupPeople.length ? groupPeople : Object.keys(M.people || {}).map((name) => ({ name, streak: +((M.people[name] || {}).streak) || 0, me: false }));
+    others.forEach((person) => {
+      const name = person.name;
+      const id = person.id || name;
+      if (!name || person.me || seen[id]) return;
+      seen[id] = true;
+      rows.push({ id, name, photo: person.photo || "", streak: Math.max(0, +person.streak || 0), me: false });
+    });
+    rows.sort((a, b) => b.streak - a.streak || a.name.localeCompare(b.name, S.lang === "en" ? "en" : "ko"));
+    return rows;
+  }
+  function streakBoardHTML() {
+    const rows = groupStreaks();
+    const top = rows[0] || { name: personName(), streak: 0 };
+    const leaders = rows.filter((r) => r.streak === top.streak && top.streak > 0);
+    let lead;
+    if (!top.streak) lead = t("아직 연속 읽기가 없습니다.", "No one has a streak yet.");
+    else if (leaders.length > 1) {
+      const names = leaders.map((r) => r.name).join(", ");
+      lead = S.lang === "en" ? names + " share the longest streak." : names + (hasBatchim(leaders[leaders.length - 1].name) ? "이" : "가") + " 함께 가장 깁니다.";
+    }
+    else lead = S.lang === "en"
+      ? top.name + " has the longest streak."
+      : top.name + (hasBatchim(top.name) ? "이" : "가") + " 가장 긴 연속 읽기를 하고 있습니다.";
+    return `<section class="soon-card streak-board">
+      <h3><i aria-hidden="true">🔥</i> ${t("연속 읽기", "Streaks")}</h3>
+      <p class="sub">${esc(lead)}</p>
+      <ol class="ranks">${rows.map((r, i) => `<li class="${r.streak === top.streak && top.streak > 0 ? "lead" : ""}${r.me ? " me" : ""}"><span>${i + 1}</span>${avatarHTML(r.name, r.photo)}<b>${esc(r.name)}${r.me && rows.length > 1 ? ` <small>${t("나", "You")}</small>` : ""}</b><em>${r.streak ? `<i aria-hidden="true">🔥</i>` : ""}${r.streak}${t("일", "d")}</em></li>`).join("")}</ol>
+    </section>`;
+  }
+  function planWeekSunday() {
+    if (ui.planWeek) return ui.planWeek;
+    const todaySun = weekSunday(todayKey());
+    if (weekDaysFor(todaySun).length || weekPreviewVideos(todaySun).length) return todaySun;
+    return weekSunday(focusDay().day.date);
+  }
+  function shiftDay(k, n) {
+    const [y, m, d] = k.split("-").map(Number);
+    return dayKey(new Date(y, m - 1, d + n));
+  }
+  function saturdayPreviewSunday(k) {
+    const [y, m, d] = k.split("-").map(Number);
+    if (new Date(y, m - 1, d).getDay() !== 6) return "";
+    return shiftDay(k, 1);
+  }
+  function weekTitle(sun) {
+    const [y, m] = sun.split("-").map(Number);
+    let n = 0;
+    for (let day = 1; day <= +sun.slice(8); day++) {
+      if (new Date(y, m - 1, day).getDay() === 0) n++;
+    }
+    const names = S.lang === "en" ? ["", "Week 1", "Week 2", "Week 3", "Week 4", "Week 5"] : ["", "첫째 주", "둘째 주", "셋째 주", "넷째 주", "다섯째 주"];
+    return monthName(m) + " · " + (names[n] || names[1]);
+  }
+  function weekPreviewVideos(sun) {
+    const previewSun = saturdayPreviewSunday(shiftDay(sun, 6));
+    return previewSun ? weekVideos(previewSun) : [];
+  }
+  function focusDay() {
+    const k = todayKey();
+    const today = PLAN.days.find((d) => d.date === k);
+    if (today) return { day: today, kind: "today" };
+    const missed = PLAN.days.find((d) => d.date < k && !isRead(d.id));
+    if (missed) return { day: missed, kind: "catch" };
+    const next = PLAN.days.find((d) => d.date > k);
+    if (next) return { day: next, kind: "next" };
+    return { day: PLAN.days[PLAN.days.length - 1], kind: "done" };
+  }
+
+  function versesFor(day) {
+    const lang = S.program === "web" ? "en" : "ko";
+    const names = lang === "en" ? BIB.enn : BIB.kon;
+    const out = [];
+    day.passages.forEach((p) => {
+      if (p.missing) return;
+      const book = BIB[lang][p.book];
+      for (let c = p.start; c <= p.end; c++) {
+        const verses = book[c - 1] || [];
+        verses.forEach((text, i) => {
+          out.push({
+            n: i + 1,
+            chapter: c,
+            book: p.book,
+            head: i === 0,
+            ref: names[p.book] + " " + c,
+            text
+          });
+        });
+      }
+    });
+    return out;
+  }
+
+  const ICONS = {
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg>',
+    plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
+    journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4" stroke-linecap="round"/></svg>',
+    soon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.4"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S14 16 14.6 19"/><path d="M14.2 14.8c1.7.2 3.2 1.3 3.8 3.4"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01" stroke-linecap="round"/></svg>',
+    settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>'
+  };
+
+  function render() {
+    if (say && (ui.view !== "read" || ui.id !== say.id)) sayStop();
+    if (ccm.on && ui.view !== "read") ccmStop();
+    document.documentElement.lang = S.lang === "en" ? "en" : "ko";
+    document.documentElement.dataset.size = S.size;
+    applyTheme();
+    document.body.classList.toggle("cal-open", !!ui.cal);
+    const v = $("#view"), bar = $("#tabbar");
+    if (!Auth.user) {
+      ui.view = "login";
+      v.innerHTML = loginHTML();
+    } else if (ui.view === "read") {
+      const d = dayById(ui.id);
+      if (!d) { ui.view = "home"; return render(); }
+      v.innerHTML = readHTML(d);
+    } else {
+      if (ui.view === "login") ui.view = S.onboarded && S.program ? "home" : "setup";
+      if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
+      v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
+    }
+    const here = ui.view === "read" ? ui.back : ui.view;
+    bar.hidden = ui.view === "setup" || ui.view === "login" || !!ui.cal;
+    const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Reading")]];
+    if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
+    tabs.push(["soon", t("순", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
+    bar.innerHTML = `<div class="${SHOW_JOURNAL ? "tabs-6" : ""}">${tabs.map(([k, l]) =>
+      `<button data-act="nav" data-v="${k}"${here === k ? ' aria-current="page"' : ""}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
+  }
+
+  const seg = (act, curv, opts) => `<div class="seg wide" role="group">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${curv === v}">${l}</button>`).join("")}</div>`;
+  const progOpts = (act, curv) => `<div class="opts">${PROGRAMS.map((x) => `<button class="opt" data-act="${act}" data-v="${x.id}" aria-pressed="${curv === x.id}"><span>${esc(x.name)}</span>${curv === x.id ? "<b>✓</b>" : ""}</button>`).join("")}</div>`;
+  const mark = () => `<img class="mark" src="lamb.png" alt="">`;
+  const ICO = {
+    instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="igGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f58529"/><stop offset=".45" stop-color="#dd2a7b"/><stop offset="1" stop-color="#8134af"/></linearGradient></defs><rect x="1.5" y="1.5" width="21" height="21" rx="6.2" fill="url(#igGrad)"/><rect x="6.1" y="6.1" width="11.8" height="11.8" rx="3.6" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="16.7" cy="7.3" r="1.05" fill="#fff"/></svg>',
+    linktree: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#43e660"/><path fill="#1a1a1a" d="M12 3.6 14.3 7H13v2.1h3.1l1.7-2.7 1.4.9-2.3 3.7H13.2V13h3.7v1.8h-3.7V20h-2.4v-5.2H7.1V13h3.7v-2H7.1L4.8 7.3l1.4-.9 1.7 2.7H11V7H9.7L12 3.6z"/></svg>',
+    kakao: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#FEE500"/><path fill="#3C1E1E" d="M12 5.1c-3.8 0-6.9 2.45-6.9 5.47 0 1.9 1.22 3.57 3.08 4.55l-.78 2.86c-.07.25.2.45.42.31l3.28-2.16c.29.04.59.06.9.06 3.8 0 6.9-2.45 6.9-5.47S15.8 5.1 12 5.1z"/></svg>',
+    zoom: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#2D8CFF"/><path fill="#fff" d="M6.2 8.4h7.1c.7 0 1.2.5 1.2 1.2v4.8c0 .7-.5 1.2-1.2 1.2H6.2c-.7 0-1.2-.5-1.2-1.2V9.6c0-.7.5-1.2 1.2-1.2zm9.3 1.5 3.1-1.8c.4-.2.9.1.9.6v6.6c0 .5-.5.8-.9.6l-3.1-1.8V9.9z"/></svg>',
+    youtube: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#ff0033"/><path fill="#fff" d="M10 8.4v7.2l6.2-3.6z"/></svg>'
+  };
+  const videoById = (id) => VIDEOS.all.find((v) => v.id === id);
+  const videoName = (v) => (S.lang === "en" ? v.en : v.ko);
+  function weekVideos(sun) {
+    return ((VIDEOS.weeks && VIDEOS.weeks[sun]) || []).map(videoById).filter(Boolean);
+  }
+  function videoLinkHTML(v) {
+    return `<a class="info-link" href="${esc(v.href)}" target="_blank" rel="noopener noreferrer">${ICO.youtube}<span><b>${esc(videoName(v))}</b><small>${t("리딩지저스 영상 보기", "Watch the Reading Jesus video")}</small></span></a>`;
+  }
+  function weekVideoHTML(sun) {
+    const list = weekVideos(sun || weekSunday(focusDay().day.date));
+    if (!list.length) return "";
+    return `<section class="soon-card video-week"><h3>${t("이번 주 리딩지저스 영상", "This week’s Reading Jesus video")}</h3>${list.map(videoLinkHTML).join("")}</section>`;
+  }
+  function allVideosHTML() {
+    let vol = "";
+    const rows = VIDEOS.all.map((v) => {
+      const name = S.lang === "en" ? v.volEn : v.volKo;
+      const head = name !== vol ? `<h4>${esc(vol = name)}</h4>` : "";
+      return head + videoLinkHTML(v);
+    }).join("");
+    return `<section class="video-all"><h3>${t("리딩지저스 영상", "Reading Jesus videos")}</h3><p class="sub">${t("공식 예습 영상입니다. 누르면 영상이 열립니다.", "These are the official preview videos. Tap one to open it.")}</p>${rows}</section>`;
+  }
+  const church = () => `<p class="church">${t("시애틀형제교회<br>다운타운 캠퍼스", "Community Church of Seattle<br>Downtown Campus")}</p>`;
+  const themeVerse = (th) => {
+    const lang = S.program === "web" ? "en" : "ko";
+    return ((((BIB[lang] || [])[th.book] || [])[th.chapter - 1] || [])[th.verse - 1]) || "";
+  };
+  const themeHTML = (month) => {
+    const th = THEMES[month - 1];
+    if (!th) return "";
+    const ref = S.lang === "en" ? th.en : th.ko;
+    return `<section class="month-theme"><span class="sub">${esc(monthName(month))} · ${t("이 달의 말씀", "This month’s word")}</span><b>${esc(th.motto)}</b><p>${esc(themeVerse(th))}</p><cite>${esc(ref)}</cite></section>`;
+  };
+  const zoomBtn = () => `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${t("오늘 밤 10시 Zoom", "Zoom tonight at 10")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
+  const sundaySoonBtn = () => new Date().getDay() === 0
+    ? `<button class="btn primary big" data-act="nav" data-v="soon">${t("오늘은 순에서 함께 읽고 나눕니다", "Today we read and share in the small group")}</button>`
+    : "";
+  const leaderNotice = () => `<a class="notice" href="${LEADERS}" target="_blank" rel="noopener noreferrer"><em><span class="notice-ico" aria-hidden="true">📣</span>${t("공지", "Notice")}</em><b>${t("줌 방장을 모집합니다", "Recruiting Zoom leaders")}</b><span>${t("2027 HIM 성경통독 방장 사인업 · 이름을 적어 주세요", "Sign up to lead a 2027 HIM Zoom reading")}</span></a>`;
+  function infoHTML() {
+    const link = (href, ico, title, sub) => `<a class="info-link" href="${href}" target="_blank" rel="noopener noreferrer">${ico}<span><b>${title}</b><small>${sub}</small></span></a>`;
+    return `${church()}<h2>${t("안내", "Info")}</h2>
+    ${leaderNotice()}
+    <section class="info-block"><h3>${t("링크", "Links")}</h3>
+      ${link(INSTAGRAM, ICO.instagram, "Instagram", "@nissi_him")}
+      ${link(LINKTREE, ICO.linktree, "Linktree", "linktr.ee/him2027")}
+      ${link(KAKAO, ICO.kakao, t("카카오톡", "KakaoTalk"), t("오픈채팅 · 비밀번호 " + KAKAO_PW, "Open chat · password " + KAKAO_PW))}
+      ${link(ZOOM, ICO.zoom, t("줌", "Zoom"), t("월–수 오후 10시", "Mon–Wed 10PM"))}
+      ${link(RJ_VIDEOS, ICO.youtube, t("리딩지저스 영상", "Reading Jesus videos"), t("공식 예습 영상 전체", "All official preview videos"))}
+    </section>
+    <section class="info-block"><h3>${t("문의", "Contact")}</h3>
+      <button class="info-link" data-act="copy-kakao">${ICO.kakao}<span><b>${t("양유진", "Yujin Yang")}</b><small>${t("카카오톡 ID", "KakaoTalk ID")} · ${CONTACT_ID}</small></span></button>
+    </section>`;
+  }
+
+  function setupHTML() {
+    return `${church()}<div class="hero"><p class="year">2027</p><h1>[HIM]</h1><p class="tagline">HE IS THE MESSAGE</p>${mark()}<span class="sub">${t("매일 함께 읽습니다. 두 가지만 골라 주세요.", "Read together each day. Two quick choices.")}</span></div>
+    <section class="set"><h3>${t("화면 언어", "Language")}</h3>${seg("setup-lang", S.lang || "ko", [["ko", "한국어"], ["en", "English"]])}</section>
+    <section class="set"><h3>${t("번역본", "Translation")}</h3>${progOpts("setup-prog", ui.setup.program)}</section>
+    ${accountHTML()}
+    <button class="btn primary big" data-act="setup-go">${t("시작하기", "Start")}</button>
+    <p class="sub center">${t("2027 HIM 플랜으로 시작합니다.", "You will start on the 2027 HIM plan.")}</p>`;
+  }
+
+  function weekHTML() {
+    const week = weekDays();
+    const weekDone = week.filter((d) => isRead(d.id)).length;
+    const total = week.length || 1;
+    const pct = Math.round((weekDone / total) * 100);
+    return `<section class="week-card">
+      <div class="week-copy">
+        <span class="week-kicker">${t("이번주 말씀", "This week’s Word")}</span>
+        <b class="week-count">${t(weekDone + " / " + week.length + "일 완료", weekDone + " / " + week.length + " days done")}</b>
+        <span class="week-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+      </div>
+      <img class="week-lamb" src="lamb.png" alt="">
+    </section>`;
+  }
+
+  function weekDaysFor(sun) {
+    const [y, m, d] = sun.split("-").map(Number);
+    const sat = dayKey(new Date(y, m - 1, d + 6));
+    return PLAN.days.filter((day) => day.date >= sun && day.date <= sat);
+  }
+
+  function weekRoadHTML(sun) {
+    const week = weekDaysFor(sun || planWeekSunday());
+    const today = todayKey();
+    const focus = focusDay().day;
+    const names = S.lang === "en"
+      ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+      : ["주일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+    const videos = weekPreviewVideos(sun || planWeekSunday());
+    return `<section class="week-road">
+      <div class="row spread week-road-head">
+        <div>
+          <h3>${t("주간 읽기 분량", "This week’s readings")}</h3>
+          <span class="sub">${esc(weekTitle(sun || planWeekSunday()))}</span>
+        </div>
+        <span class="week-nav"><button class="link" data-act="plan-week" data-d="-7" aria-label="${t("지난주", "Previous week")}">‹</button><button class="link" data-act="plan-week" data-d="7" aria-label="${t("다음주", "Next week")}">›</button></span>
+      </div>
+      ${week.length ? `<div class="week-road-list">${week.map((d) => {
+        const [y, m, day] = d.date.split("-").map(Number);
+        const wd = new Date(y, m - 1, day).getDay();
+        const done = isRead(d.id);
+        const cur = d.date === today || (!done && focus && d.id === focus.id);
+        return `<div class="week-road-row${done ? " pass" : ""}${cur ? " cur" : ""}">
+          <button class="week-road-open" data-act="open" data-id="${d.id}">
+            <span>${names[wd]}</span>
+            <b>${esc(passageLabel(d))}</b>
+          </button>
+          <button class="week-road-check${done ? " on" : ""}" data-act="mark-read" data-id="${d.id}" aria-pressed="${done}" aria-label="${done ? t("읽음 취소", "Undo read") : t("읽음으로 표시", "Mark as read")}">${done ? "✓" : ""}</button>
+        </div>`;
+      }).join("")}</div>` : ""}
+      ${videos.length ? `<div class="week-preview"><h4>${t("토요일 예습 영상", "Saturday preview")}</h4>${videos.map(videoLinkHTML).join("")}</div>` : ""}
+      ${!week.length && !videos.length ? `<p class="sub">${t("이 주는 통독 분량이나 예습 영상이 없습니다.", "No reading or preview video for this week.")}</p>` : ""}
+    </section>`;
+  }
+
+  function focusHTML() {
+    const f = focusDay(), d = f.day, done = PLAN.days.filter((x) => isRead(x.id)).length;
+    if (f.kind === "done") {
+      return `<section class="focus"><div class="focus-top"><span class="focus-tag">${md(d.date)}</span><span class="pct ok">${t("완주", "Finished")}</span></div>
+      <b class="focus-title">${t("성경 일독을 마쳤습니다", "You finished the Bible reading")}</b>
+      <span class="sub">${t("마지막 분량", "Last reading")} · ${esc(passageLabel(d))} · ${md(d.date)}</span>
+      <span class="sub">${t("완료 " + done + " / " + PLAN.days.length, "Done " + done + " of " + PLAN.days.length)}</span>
+      <div class="row"><button class="btn primary" data-act="open" data-id="${d.id}">${t("다시 읽기", "Read again")} ›</button>
+      <button class="btn" data-act="nav" data-v="plan">${t("통독 보기", "See the reading plan")}</button></div></section>`;
+    }
+    const tag = f.kind === "today" ? t("오늘의 말씀", "Today’s Word")
+      : f.kind === "catch" ? t("아직 읽지 않은 말씀", "Still unread")
+      : t("오늘의 말씀", "Today’s Word") + " · " + dayStamp(d.date);
+    const status = isRead(d.id) ? `<span class="pct ok">${t("읽음", "Read")}</span>` : `<span class="dday">${md(d.date)}</span>`;
+    return `<section class="focus"><div class="focus-top"><span class="focus-tag">${tag}</span>${status}</div>
+    <button class="focus-item" data-act="open" data-id="${d.id}"><span><b class="focus-title">${esc(passageLabel(d))}</b><span class="sub">${esc(eraName(d.era))}</span></span><span class="go">${isRead(d.id) ? t("다시", "Again") : t("시작", "Start")} ›</span></button></section>`;
+  }
+
+  function weekTalks() {
+    const sun = weekSunday(focusDay().day.date);
+    return (window.HIM_TALKS && window.HIM_TALKS[sun]) || [];
+  }
+  function journalHTML() {
+    const d = focusDay().day;
+    const todayNote = M.notes[d.id] || { text: "" };
+    const entries = savedNotes().slice().reverse();
+    return `${church()}<h2>${t("묵상", "Journal")}</h2>
+    <p class="sub">${t("읽은 말씀을 마음에 남겨 보세요. 여기에만 저장됩니다.", "Leave a line from what you read. These stay private.")}</p>
+    <section class="soon-card journal-today">
+      <h3>${t("오늘의 묵상", "Today’s reflection")}</h3>
+      <p class="sub">${esc(dayStamp(d.date))} · ${esc(passageLabel(d))}</p>
+      <label>${t("마음에 남은 한 줄", "One line that stayed with you")}
+        <textarea id="journal-note" maxlength="280" placeholder="${t("개인 묵상 적어 주세요", "Write your personal reflection")}">${esc(todayNote.text || "")}</textarea>
+      </label>
+      <button class="btn primary" data-act="journal-save">${todayNote.text ? t("묵상 저장", "Save reflection") : t("묵상 남기기", "Save reflection")}</button>
+    </section>
+    <section class="feed journal-feed"><h3>${t("개인 묵상", "Personal reflections")}</h3>
+      ${entries.length ? entries.map((day) => {
+        const note = M.notes[day.id];
+        if (ui.journalEdit === day.id) {
+          return `<article class="note journal-entry"><span class="sub">${md(day.date)} · ${esc(passageLabel(day))}</span>
+            <textarea id="journal-edit" maxlength="280">${esc(note.text)}</textarea>
+            <div class="note-acts"><button class="btn primary" data-act="journal-edit-save">${t("저장", "Save")}</button><button class="btn" data-act="journal-edit-cancel">${t("취소", "Cancel")}</button></div></article>`;
+        }
+        return `<article class="note journal-entry"><span class="sub">${md(day.date)} · ${esc(passageLabel(day))}</span><p>${esc(note.text)}</p>
+          <div class="note-acts"><button class="link" data-act="journal-edit" data-id="${day.id}">${t("수정", "Edit")}</button></div></article>`;
+      }).join("") : `<p class="sub">${t("아직 남긴 묵상이 없습니다.", "No reflections yet.")}</p>`}
+    </section>`;
+  }
+
+  function soonHTML() {
+    const talks = weekTalks();
+    return `${church()}<h2>${t("2027 순", "2027 Small group")}</h2>
+    <p class="sub">${t("이번 주 함께 읽고 나눕니다.", "Read together this week and talk.")}</p>
+    <section class="soon-card">
+      <h3>${t("이번 주 나눔", "This week’s conversation")}</h3>
+      ${talks.length ? `<ol class="talks">${talks.map((q) => `<li>${esc(S.lang === "en" ? q.en : q.ko)}</li>`).join("")}</ol>` : `<p class="sub">${t("이번 주 나눔 질문을 준비 중입니다.", "This week’s questions are coming soon.")}</p>`}
+    </section>
+    ${streakBoardHTML()}`;
+  }
+
+  function homeHTML() {
+    const f = focusDay();
+    const verses = versesFor(f.day);
+    const vd = verses.find((v) => v.text && v.text.length <= 90) || verses[0];
+    return `${church()}<div class="hero compact">${mark()}<div><h1>[HIM]</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())} · 2027</span></div></div>
+    ${focusHTML()}${weekHTML()}${zoomBtn()}${sundaySoonBtn()}
+    ${vd ? `<blockquote class="verse-day"><p>${esc(vd.text)}</p><cite>${esc(vd.ref)}</cite></blockquote>` : ""}
+    <button class="btn big" data-act="nav" data-v="plan">${t("전체 통독 보기", "See the full reading plan")}</button>`;
+  }
+
+  function planListHTML() {
+    const k = todayKey();
+    const focus = focusDay().day;
+    let era = null, html = "";
+    const items = [];
+    PLAN.days.forEach((d) => items.push({ type: "day", date: d.date, d }));
+    PLAN.events.forEach((e) => items.push({ type: "event", date: e.date, e }));
+    items.sort((a, b) => a.date.localeCompare(b.date) || (a.type === "event" ? 1 : -1));
+    items.forEach((it) => {
+      if (it.type === "event") {
+        html += `<div class="event"><b>${md(it.date)}</b><span>${esc(S.lang === "en" ? it.e.en : it.e.ko)}</span></div>`;
+        return;
+      }
+      const d = it.d;
+      if (d.era !== era) {
+        era = d.era;
+        html += `<h3 class="era">${esc(eraName(era))}</h3>`;
+      }
+      const cur = d.date === k || (focus && focus.id === d.id);
+      const status = isRead(d.id) ? t("읽음", "Read") : d.date === k ? t("오늘", "Today") : d.date < k ? t("읽지 않음", "Unread") : t("예정", "Upcoming");
+      html += `<button class="wrow${cur ? " cur" : ""}${isRead(d.id) ? " pass" : ""}" data-act="open" data-id="${d.id}">
+        <span class="road-num">${isRead(d.id) ? "✓" : md(d.date)}</span>
+        <span class="wrow-main"><b>${esc(passageLabel(d))}</b><span class="sub">${status}</span></span>
+        <span class="sub">${isRead(d.id) ? t("읽음", "Read") : "–"}</span></button>`;
+    });
+    return `<div class="wlist planlist">${html}</div>`;
+  }
+
+  function planHTML() {
+    const done = PLAN.days.filter((d) => isRead(d.id)).length;
+    const month = planMonth();
+    const prev = month === 1 ? 12 : month - 1;
+    const next = month === 12 ? 1 : month + 1;
+    const overlay = SHOW_MONTH_SECTION && ui.cal ? `<div class="cal-view" role="dialog" aria-label="${esc(monthName(ui.cal))} 2027">
+      <div class="cal-view-bar"><button class="link" data-act="cal-close">${t("닫기", "Close")}</button><b>${esc(monthName(ui.cal))}</b><span></span></div>
+      <div class="cal-view-scroll"><img src="${calSrc(ui.cal)}" alt="${esc(monthName(ui.cal))} 2027"></div>
+    </div>` : "";
+    const monthSection = SHOW_MONTH_SECTION ? `
+      <div class="months" role="tablist" aria-label="${t("달력", "Calendar")}">${MONTHS.map((m) => `<button role="tab" data-act="plan-month" data-m="${m.n}" aria-selected="${m.n === month}">${S.lang === "en" ? m.short : m.ko}</button>`).join("")}</div>
+      ${themeHTML(month)}
+      <div class="row spread cal-nav"><button class="link" data-act="plan-month" data-m="${prev}">‹ ${esc(monthName(prev))}</button><b>${esc(monthName(month))}</b><button class="link" data-act="plan-month" data-m="${next}">${esc(monthName(next))} ›</button></div>
+      <div class="cal-scroll"><button class="cal-card" data-act="cal-open" data-m="${month}"><img src="${calSrc(month)}" alt="${esc(monthName(month))} 2027 ${t("달력", "calendar")}"></button></div>
+      <p class="sub center">${t("달력을 누르면 크게 볼 수 있습니다. 작은 화면에서는 밀어서 날짜를 볼 수 있습니다.", "Tap the calendar to open it larger. On a small screen, drag to read the dates.")}</p>` : "";
+    return `${church()}<h2>2027 HIM</h2>
+    <span class="sub">${t("일요일은 순에서 함께 읽고 나눕니다. 월요일–수요일에 함께 읽고, 줌은 월요일–수요일 오후 10시입니다. 토요일은 예습 영상입니다.", "Sunday is for reading and sharing in the small group. Read together Monday through Wednesday, with Zoom Monday through Wednesday at 10PM. Saturday is the preview video.")} · ${md(PLAN.days[0].date)} – ${md(PLAN.days[PLAN.days.length - 1].date)}</span>
+    ${zoomBtn()}
+    <div class="road-prog"><span class="bar"><i style="width:${done / PLAN.days.length * 100}%"></i></span><span class="sub">${t("완료 " + done + " / " + PLAN.days.length, "Done " + done + " of " + PLAN.days.length)}</span></div>
+    ${SHOW_WEEK_ROAD ? weekRoadHTML(planWeekSunday()) : ""}
+    ${monthSection}
+    ${planListHTML()}
+    ${overlay}`;
+  }
+
+  function settingsHTML() {
+    const sampleDay = PLAN.days[0];
+    const sample = (versesFor(sampleDay)[0] || { text: "" }).text;
+    return `${church()}<h2>${t("설정", "Settings")}</h2>
+    <section class="set"><h3>${t("이름", "Name")}</h3>
+      <div class="profile">${avatarHTML((Auth.user && Auth.user.name) || S.name, Auth.user && Auth.user.photo, "lg")}<b>${esc((Auth.user && Auth.user.name) || S.name || "")}</b></div>
+    </section>
+    <section class="set"><h3>${t("글자 크기", "Text size")}</h3>${seg("set-size", S.size, [["s", t("작게", "Small")], ["m", t("보통", "Medium")], ["l", t("크게", "Large")]])}<div class="sample"><span>${t("미리 보기", "Preview")}</span><p>${esc(sample)}</p></div></section>
+    ${hasTTS ? `<section class="set"><h3>${t("읽기 속도", "Reading speed")}</h3>${seg("set-rate", S.rate, [["s", t("느리게", "Slow")], ["m", t("보통", "Normal")], ["l", t("빠르게", "Fast")]])}</section>` : ""}
+    <section class="set"><h3>${t("화면 언어", "Language")}</h3>${seg("set-lang", S.lang || "ko", [["ko", "한국어"], ["en", "English"]])}</section>
+    <section class="set"><h3>${t("번역본", "Translation")}</h3>${progOpts("set-prog", S.program)}</section>
+    <section class="set"><h3>${t("개인 묵상", "Personal reflections")}</h3>
+      <button class="btn" data-act="export-notes"${noteCount() ? "" : " disabled"}>${t("모든 묵상 내보내기", "Export all reflections")}</button>
+      <span class="sub">${noteCount() ? t(noteCount() + "개의 묵상을 텍스트 파일로 저장합니다.", noteCount() + " reflection" + (noteCount() === 1 ? "" : "s") + " will be saved as a text file.") : t("아직 내보낼 묵상이 없습니다.", "There are no reflections to export yet.")}</span>
+    </section>
+    <section class="set"><span id="reset" class="row"><button class="btn danger" data-act="reset-ask">${t("진행 기록 초기화", "Reset progress")}</button></span></section>
+    <p class="sub center">HIM · 2027 · ${t("카카오 계정에 저장됩니다", "Saved to your Kakao account")}</p>
+    <p class="sub center">${t("성경 본문: 개역한글 · World English Bible (퍼블릭 도메인)", "Scripture: Korean Revised Version (Hangul) · World English Bible (public domain)")}</p>`;
+  }
+
+  function readHTML(d) {
+    const verses = versesFor(d);
+    const note = M.notes[d.id] || { text: "" };
+    const missing = d.passages.filter((p) => p.missing);
+    const idx = PLAN.days.indexOf(d);
+    const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
+    let last = "";
+    const body = verses.map((v, i) => {
+      const head = v.head && v.ref !== last ? `<div class="vhead">${esc(v.ref)}</div>` : "";
+      last = v.ref;
+      const on = say && say.id === d.id && say.k === i;
+      return `${head}<li class="verse${on ? " speaking" : ""}" data-i="${i}">${hasTTS ? numBtn(v, i) : `<span class="n">${v.n}</span>`}<div>${esc(v.text)}</div></li>`;
+    }).join("");
+    return `${church()}<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("순", "Group") : t("홈", "Home")}</button>${progSwitch()}</div>
+    <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
+    <h2>${esc(passageLabel(d))}</h2>
+    <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
+    ${hasTTS ? `<div class="row"><button class="link" data-act="say-all">${sayAllLabel()}</button></div>` : ""}
+    <button class="btn ccm${ccm.on ? " on" : ""}" data-act="ccm">${ccmBtnHTML()}</button>
+    ${missing.length ? `<p class="tip">${t("계획표에는 " + missing.map((p) => p.ko).join(", ") + "로 적혀 있지만, 레위기는 27장까지입니다. 이 범위의 본문은 없습니다.", "The plan lists " + missing.map((p) => p.en).join(", ") + ", but Leviticus ends at chapter 27. There is no text for that range.")}</p>` : ""}
+    ${verses.length ? `<ol class="verses">${body}</ol>` : ""}
+    <section class="reflect">
+      <label>${t("마음에 남은 한 줄", "One line that stayed with you")}
+        <textarea id="note" maxlength="280" placeholder="${t("개인 묵상 적어 주세요", "Write your personal reflection")}">${esc(note.text || "")}</textarea>
+      </label>
+      <div class="row">
+        <button class="btn primary" data-act="finish">${isRead(d.id) ? t("묵상 저장", "Save reflection") : t("읽음으로 표시", "Mark as read")}</button>
+        ${isRead(d.id) ? `<button class="btn" data-act="unread">${t("읽음 취소", "Undo read")}</button>` : ""}
+      </div>
+    </section>
+    <div class="row spread">
+      ${prev ? `<button class="link" data-act="open" data-id="${prev.id}">‹ ${md(prev.date)}</button>` : "<span></span>"}
+      ${next ? `<button class="link" data-act="open" data-id="${next.id}">${md(next.date)} ›</button>` : "<span></span>"}
+    </div>`;
+  }
+
+  const progSwitch = () => `<div class="pp"><button class="pill" data-act="prog-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${t("번역본 바꾸기", "Change translation")}">${esc(programShort(S.program))}<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="menu" role="menu" hidden>${PROGRAMS.map((x) => `<button role="menuitemradio" data-act="prog-switch" data-v="${x.id}" aria-checked="${S.program === x.id}"><span><b>${esc(x.short)}</b><small>${esc(x.name)}</small></span></button>`).join("")}</div></div>`;
+  const progMenu = (open) => {
+    const m = $(".pp .menu"), b = $(".pp .pill");
+    if (!m) return;
+    m.hidden = !open;
+    b.setAttribute("aria-expanded", open);
+  };
+
+  const hasTTS = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+  const RATE = { s: 0.85, m: 1, l: 1.2 };
+  const SPK = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4.5h2l3-2.5v8L3 7.5H1z" fill="currentColor"/><path d="M8 4a2.5 2.5 0 010 4M9.5 2.5a5 5 0 010 7" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>';
+  let say = null;
+  const sayAllLabel = () => (say && say.id === ui.id ? t("■ 멈추기", "■ Stop") : t("▶ 전체 듣기", "▶ Listen"));
+  const numBtn = (v, i) => {
+    const on = say && say.id === ui.id && say.k === i;
+    return `<button class="n nb${on ? " on" : ""}" data-act="say-from" data-i="${i}" data-n="${v.n}" aria-label="${t("여기서부터 듣기", "Listen from here")}">${on ? SPK : v.n}</button>`;
+  };
+  function sayHalt() { if (hasTTS) speechSynthesis.cancel(); }
+  function sayStart(d, ks) { sayHalt(); const s = (say = { id: d.id, ks, k: -1, j: 0, verses: versesFor(d) }); ccmDuck(); sayNext(s); }
+  function sayNext(s) {
+    if (say !== s) return;
+    if (s.j >= s.ks.length) { say = null; sayUI(); ccmDuck(); return; }
+    const i = s.ks[s.j++], text = s.verses[i].text.replace(/\bLORD\b/g, "Lord");
+    s.k = i; sayUI();
+    if (!hasTTS) return sayNext(s);
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = /[가-힣]/.test(text) ? "ko-KR" : "en-US";
+    u.rate = RATE[S.rate] || 1;
+    u.onend = u.onerror = () => sayNext(s);
+    speechSynthesis.speak(u);
+  }
+  function sayStop() { if (!say) return; say = null; sayHalt(); sayUI(); ccmDuck(); }
+  function sayUI() {
+    document.querySelectorAll(".verse[data-i]").forEach((li) => li.classList.toggle("speaking", !!say && say.id === ui.id && say.k === +li.dataset.i));
+    document.querySelectorAll(".nb").forEach((b) => {
+      const i = +b.dataset.i, on = !!say && say.id === ui.id && say.k === i;
+      if (on !== b.classList.contains("on")) { b.classList.toggle("on", on); b.innerHTML = on ? SPK : esc(b.dataset.n); }
+    });
+    document.body.classList.toggle("playing", !!say);
+  }
+
+  const CCM_TRACKS = ["audio/ccm-1.mp3", "audio/ccm-2.mp3", "audio/ccm-3.mp3"];
+  const ccm = { on: false, audio: null, i: 0 };
+  function ccmEnsure() {
+    if (ccm.audio) return ccm.audio;
+    const a = new Audio();
+    a.preload = "auto";
+    a.addEventListener("ended", () => {
+      if (!ccm.on) return;
+      ccm.i = (ccm.i + 1) % CCM_TRACKS.length;
+      a.src = CCM_TRACKS[ccm.i];
+      a.play().catch(() => {});
+    });
+    ccm.audio = a;
+    return a;
+  }
+  function ccmDuck() {
+    if (!ccm.audio) return;
+    ccm.audio.volume = say ? 0.18 : 0.55;
+  }
+  function ccmStart() {
+    const a = ccmEnsure();
+    ccm.on = true;
+    a.src = CCM_TRACKS[ccm.i];
+    ccmDuck();
+    a.play().then(ccmLabel).catch(() => { ccm.on = false; ccmLabel(); toast(t("CCM을 시작하지 못했습니다.", "Could not start CCM.")); });
+  }
+  function ccmStop() {
+    ccm.on = false;
+    if (!ccm.audio) return;
+    ccm.audio.pause();
+    ccm.audio.removeAttribute("src");
+    ccm.audio.load();
+  }
+  const CCM_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.2 18.4a2.6 2.6 0 1 1-2.6-2.6c.55 0 1.06.17 1.48.46V5.9l10.2-2.2v10.5a2.6 2.6 0 1 1-2.6-2.6c.55 0 1.06.17 1.48.46V6.35L9.2 8.05v10.35z"/></svg>';
+  function ccmBtnHTML() {
+    return `${CCM_ICO}<span>${ccm.on ? t("CCM 끄기", "Stop CCM") : t("CCM 틀기", "Play CCM")}</span>`;
+  }
+  function ccmLabel() {
+    const b = $("[data-act=ccm]");
+    if (!b) return;
+    b.innerHTML = ccmBtnHTML();
+    b.classList.toggle("on", ccm.on);
+  }
+
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg; el.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2200);
+  }
+  function celebrate(msg) {
+    const o = document.createElement("div");
+    o.className = "confetti";
+    const colors = ["#E2AB4E", "#6FC48E", "#74BCCD", "#EE8E7F", "#F3D27A"];
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) for (let i = 0; i < 90; i++) {
+      const s = document.createElement("i");
+      s.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 9}px;animation-delay:${Math.random() * .5}s;animation-duration:${1.9 + Math.random() * 1.5}s;--dx:${(Math.random() - .5) * 180}px;--r:${Math.random() * 900 - 450}deg`;
+      o.appendChild(s);
+    }
+    const b = document.createElement("div");
+    b.className = "cheer";
+    b.setAttribute("role", "status");
+    b.innerHTML = `<b aria-hidden="true">✓</b><span>${esc(msg)}</span>`;
+    o.appendChild(b);
+    document.body.appendChild(o);
+    setTimeout(() => o.remove(), 3600);
+  }
+  function go(view) { ui.view = view; if (view !== "plan") ui.cal = null; if (view !== "journal") ui.journalEdit = null; render(); window.scrollTo(0, 0); if (view === "soon") refreshGroup(); }
+  function savedNotes() {
+    return PLAN.days.filter((d) => M.notes[d.id] && M.notes[d.id].text);
+  }
+  function noteCount() { return savedNotes().length; }
+  function saveNote(id, sel) {
+    const box = $(sel || "#note");
+    const text = box ? box.value.trim() : "";
+    if (text) M.notes[id] = { text, name: S.name || "", at: Date.now() };
+    else if (M.notes[id] && M.notes[id].text) {
+      if (box) box.value = M.notes[id].text;
+      saveM();
+      return false;
+    }
+    saveM();
+    return true;
+  }
+  function exportNotes() {
+    const rows = savedNotes();
+    if (!rows.length) { toast(t("아직 내보낼 묵상이 없습니다.", "There are no reflections to export yet.")); return; }
+    const who = S.name || t("나", "You");
+    const lines = [
+      t("HIM 2027 · 개인 묵상", "HIM 2027 · Personal reflections"),
+      t("이름: ", "Name: ") + who,
+      t("내보낸 날짜: ", "Exported: ") + todayKey(),
+      ""
+    ];
+    rows.forEach((d) => {
+      const note = M.notes[d.id];
+      lines.push(d.date + " · " + passageLabel(d));
+      lines.push(note.text);
+      lines.push("");
+    });
+    const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "HIM-reflections-" + todayKey() + ".txt";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast(t("묵상을 내보냈습니다.", "Reflections exported."));
+  }
+
+  const acts = {
+    nav(el) { if (!Auth.user) return; go(el.dataset.v); },
+    "kakao-login"() {
+      if (!Auth.login()) toast(t("카카오 로그인을 아직 연결하지 못했습니다.", "Kakao login is not connected yet."));
+    },
+    async "kakao-logout"() {
+      await Auth.logout();
+      groupPeople = [];
+      render();
+      toast(t("로그아웃했습니다.", "Logged out."));
+    },
+    "copy-kakao"() {
+      const done = () => toast(t("카카오톡 ID를 복사했습니다.", "KakaoTalk ID copied."));
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(CONTACT_ID).then(done).catch(() => toast(CONTACT_ID));
+      else toast(CONTACT_ID);
+    },
+    "plan-month"(el) {
+      ui.planMonth = +el.dataset.m; ui.cal = null; render();
+      const box = $(".months");
+      if (box) box.scrollIntoView({ block: "start" });
+    },
+    "plan-week"(el) {
+      ui.planWeek = shiftDay(planWeekSunday(), +el.dataset.d);
+      render();
+    },
+    "cal-open"(el) { if (!SHOW_MONTH_SECTION) return; ui.cal = +el.dataset.m; render(); },
+    "cal-close"() { ui.cal = null; render(); },
+    "setup-lang"(el) { S.lang = el.dataset.v; saveS(); render(); },
+    "setup-prog"(el) { ui.setup.program = el.dataset.v; render(); },
+    "setup-go"() {
+      if (!Auth.user) { toast(t("카카오로 로그인해야 합니다.", "You need to log in with Kakao.")); return; }
+      S.lang = S.lang || "ko";
+      S.program = ui.setup.program || "krv";
+      S.onboarded = true;
+      saveS(); go("home");
+    },
+    "set-lang"(el) { S.lang = el.dataset.v; saveS(); render(); },
+    "set-size"(el) { S.size = el.dataset.v; saveS(); render(); },
+    "set-rate"(el) { S.rate = el.dataset.v; saveS(); render(); },
+    "set-prog"(el) { S.program = el.dataset.v; saveS(); render(); toast(t(programName(S.program) + "로 바꿨습니다.", "Switched to " + programName(S.program) + ".")); },
+    "prog-menu"() { progMenu($(".pp .menu").hidden); },
+    "prog-switch"(el) { S.program = el.dataset.v; saveS(); render(); },
+    open(el) {
+      if (ui.view === "home" || ui.view === "plan" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
+      ui.view = "read"; ui.id = el.dataset.id; render(); window.scrollTo(0, 0);
+    },
+    "journal-save"() {
+      const d = focusDay().day;
+      const box = $("#journal-note");
+      if (!box || !box.value.trim()) { toast(t("묵상을 적어 주세요.", "Write a reflection first.")); return; }
+      saveNote(d.id, "#journal-note");
+      render();
+      celebrate(t("묵상을 남겼습니다!", "Reflection saved!"));
+    },
+    "journal-edit"(el) {
+      ui.journalEdit = el.dataset.id;
+      render();
+      const box = $("#journal-edit");
+      if (box) { box.focus(); box.scrollIntoView({ block: "center" }); }
+    },
+    "journal-edit-cancel"() { ui.journalEdit = null; render(); },
+    "journal-edit-save"() {
+      const id = ui.journalEdit;
+      const box = $("#journal-edit");
+      if (!id) return;
+      if (!box || !box.value.trim()) { toast(t("묵상을 적어 주세요.", "Write a reflection first.")); return; }
+      saveNote(id, "#journal-edit");
+      ui.journalEdit = null;
+      render();
+      celebrate(t("묵상을 남겼습니다!", "Reflection saved!"));
+    },
+    "note-edit"(el) {
+      ui.back = "journal";
+      ui.view = "read"; ui.id = el.dataset.id; render();
+      const box = $("#note");
+      if (box) { box.focus(); box.scrollIntoView({ block: "center" }); }
+    },
+    "export-notes"() { exportNotes(); },
+    back() { go(ui.back || "home"); },
+    finish() {
+      const id = ui.id;
+      const had = !!(M.notes[id] && M.notes[id].text);
+      const logged = saveNote(id);
+      const cleared = had && !logged;
+      if (!M.read[id]) { M.read[id] = true; markActive(); saveM(); if (!logged) toast(cleared ? t("묵상을 비웠습니다.", "Reflection cleared.") : t("오늘 읽기를 기록했습니다.", "Reading saved.")); }
+      else { saveM(); if (!logged) toast(cleared ? t("묵상을 비웠습니다.", "Reflection cleared.") : t("묵상을 저장했습니다.", "Reflection saved.")); }
+      render();
+      if (logged) celebrate(t("묵상을 남겼습니다!", "Reflection saved!"));
+    },
+    unread() { delete M.read[ui.id]; saveM(); render(); },
+    "mark-read"(el) {
+      const id = el.dataset.id;
+      if (!id) return;
+      if (M.read[id]) delete M.read[id];
+      else { M.read[id] = true; markActive(); }
+      saveM();
+      render();
+      toast(M.read[id] ? t("읽음으로 표시했습니다.", "Marked as read.") : t("읽음 표시를 취소했습니다.", "Read mark cleared."));
+    },
+    "say-all"() {
+      const d = dayById(ui.id);
+      if (say && say.id === d.id) return sayStop();
+      sayStart(d, versesFor(d).map((_, i) => i));
+    },
+    ccm() {
+      if (ccm.on) ccmStop();
+      else ccmStart();
+      ccmLabel();
+    },
+    "say-from"(el) {
+      const d = dayById(ui.id), i = +el.dataset.i;
+      if (say && say.id === d.id && say.k === i) return sayStop();
+      sayStart(d, versesFor(d).map((_, j) => j).slice(i));
+    },
+    "reset-ask"() { $("#reset").innerHTML = `<span class="sub">${t("읽음 표시와 묵상을 모두 지울까요?", "Erase read marks and reflections?")}</span><button class="btn danger" data-act="reset-yes">${t("지우기", "Erase")}</button><button class="btn" data-act="reset-no">${t("취소", "Cancel")}</button>`; },
+    "reset-no"() { render(); },
+    "reset-yes"() { M = { days: [], read: {}, notes: {}, shared: {} }; saveM(); render(); toast(t("진행 기록을 초기화했습니다.", "Progress reset.")); }
+  };
+
+  document.addEventListener("click", (e) => { if (!e.target.closest(".pp")) progMenu(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { progMenu(false); if (ui.cal) { ui.cal = null; render(); } } });
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-act]");
+    if (el && acts[el.dataset.act]) acts[el.dataset.act](el);
+  });
+  document.addEventListener("input", (e) => {
+    if (e.target.id !== "note" || ui.view !== "read" || !ui.id) return;
+    if (e.target.value.trim()) return;
+    if (!M.notes[ui.id]) return;
+    delete M.notes[ui.id];
+    saveM();
+  });
+
+  async function boot() {
+    await Auth.init();
+    const login = new URLSearchParams(location.search).get("login");
+    if (Auth.user) {
+      if (Auth.user.name) S.name = Auth.user.name;
+      await pullProgress();
+      refreshGroup();
+    }
+    if (Auth.user) ui.view = S.onboarded && S.program ? "home" : "setup";
+    if (login) {
+      history.replaceState({}, "", location.pathname);
+      if (login === "ok") toast(t("카카오로 로그인했습니다.", "Logged in with Kakao."));
+      else if (login === "setup") toast(t("카카오 로그인을 아직 연결하지 못했습니다.", "Kakao login is not connected yet."));
+      else if (login === "cancel") toast(t("카카오 로그인을 취소했습니다.", "Kakao login was canceled."));
+      else toast(t("카카오 로그인에 실패했습니다.", "Kakao login failed."));
+    }
+    render();
+  }
+  boot();
+})();
