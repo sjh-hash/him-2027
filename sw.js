@@ -1,5 +1,5 @@
 // Keeps the app opening offline. Bump VERSION when you deploy changes.
-var VERSION = "him-v76";
+var VERSION = "him-v77";
 var SHELL = ["/", "/index.html", "/app.js", "/auth.js", "/styles.css", "/plan.js", "/talks.js", "/videos.js", "/bible.js", "/lamb.png", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));

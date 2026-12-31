@@ -88,7 +88,7 @@
       ${kakaoBtn(t("카카오로 로그인", "Log in with Kakao"))}</section>`;
   }
   function loginHTML() {
-    return `${church()}<div class="hero"><p class="year">2027</p><h1>[HIM]</h1><p class="tagline">HE IS THE MESSAGE</p>${mark()}<span class="sub">${t("카카오로 로그인해야 합니다.", "You need to log in with Kakao.")}</span></div>
+    return `<div class="hero"><h1>2027 HIM 통독</h1><p class="tagline">HE IS THE MESSAGE</p>${mark()}<span class="sub">${t("카카오로 로그인해야 합니다.", "You need to log in with Kakao.")}</span></div>
     ${kakaoBtn(t("카카오로 로그인", "Log in with Kakao"))}`;
   }
   const t = (ko, en) => (S.lang === "en" ? en : ko);
@@ -410,7 +410,6 @@
     }).join("");
     return `<section class="video-all"><h3>${t("리딩지저스 영상", "Reading Jesus videos")}</h3><p class="sub">${t("공식 예습 영상입니다. 누르면 영상이 열립니다.", "These are the official preview videos. Tap one to open it.")}</p>${rows}</section>`;
   }
-  const church = () => `<p class="church">${t("시애틀형제교회<br>다운타운 캠퍼스", "Community Church of Seattle<br>Downtown Campus")}</p>`;
   const themeVerse = (th) => {
     const lang = S.program === "web" ? "en" : "ko";
     return ((((BIB[lang] || [])[th.book] || [])[th.chapter - 1] || [])[th.verse - 1]) || "";
@@ -428,7 +427,7 @@
   const leaderNotice = () => `<a class="notice" href="${LEADERS}" target="_blank" rel="noopener noreferrer"><em><span class="notice-ico" aria-hidden="true">📣</span>${t("공지", "Notice")}</em><b>${t("줌 방장을 모집합니다", "Recruiting Zoom leaders")}</b><span>${t("2027 HIM 성경통독 방장 사인업 · 이름을 적어 주세요", "Sign up to lead a 2027 HIM Zoom reading")}</span></a>`;
   function infoHTML() {
     const link = (href, ico, title, sub) => `<a class="info-link" href="${href}" target="_blank" rel="noopener noreferrer">${ico}<span><b>${title}</b><small>${sub}</small></span></a>`;
-    return `${church()}<h2>${t("안내", "Info")}</h2>
+    return `<h2>${t("안내", "Info")}</h2>
     ${leaderNotice()}
     <section class="info-block"><h3>${t("링크", "Links")}</h3>
       ${link(INSTAGRAM, ICO.instagram, "Instagram", "@nissi_him")}
@@ -443,7 +442,7 @@
   }
 
   function setupHTML() {
-    return `${church()}<div class="hero"><p class="year">2027</p><h1>[HIM]</h1><p class="tagline">HE IS THE MESSAGE</p>${mark()}<span class="sub">${t("매일 함께 읽습니다. 두 가지만 골라 주세요.", "Read together each day. Two quick choices.")}</span></div>
+    return `<div class="hero"><h1>2027 HIM 통독</h1><p class="tagline">HE IS THE MESSAGE</p>${mark()}<span class="sub">${t("매일 함께 읽습니다. 두 가지만 골라 주세요.", "Read together each day. Two quick choices.")}</span></div>
     <section class="set"><h3>${t("화면 언어", "Language")}</h3>${seg("setup-lang", S.lang || "ko", [["ko", "한국어"], ["en", "English"]])}</section>
     <section class="set"><h3>${t("번역본", "Translation")}</h3>${progOpts("setup-prog", ui.setup.program)}</section>
     ${accountHTML()}
@@ -459,7 +458,6 @@
     return `<section class="week-card">
       <div class="week-copy">
         <span class="week-kicker">${t("이번주 말씀", "This week’s Word")}</span>
-        <b class="week-count">${t(weekDone + " / " + week.length + "일 완료", weekDone + " / " + week.length + " days done")}</b>
         <span class="week-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
       </div>
       <img class="week-lamb" src="lamb.png" alt="">
@@ -521,7 +519,7 @@
       : t("오늘의 말씀", "Today’s Word") + " · " + dayStamp(d.date);
     const status = isRead(d.id) ? `<span class="pct ok">${t("읽음", "Read")}</span>` : `<span class="dday">${md(d.date)}</span>`;
     return `<section class="focus"><div class="focus-top"><span class="focus-tag">${tag}</span>${status}</div>
-    <button class="focus-item" data-act="open" data-id="${d.id}"><span><b class="focus-title">${esc(passageLabel(d))}</b><span class="sub">${esc(eraName(d.era))}</span></span><span class="go">${isRead(d.id) ? t("다시", "Again") : t("시작", "Start")} ›</span></button></section>`;
+    <button class="focus-item" data-act="open" data-id="${d.id}"><span><b class="focus-title">${esc(passageLabel(d))}</b><span class="sub">${esc(eraName(d.era))}</span></span><span class="go">${t("시작", "Start")} &gt;</span></button></section>`;
   }
 
   function weekTalks() {
@@ -532,7 +530,7 @@
     const d = focusDay().day;
     const todayNote = M.notes[d.id] || { text: "" };
     const entries = savedNotes().slice().reverse();
-    return `${church()}<h2>${t("묵상", "Journal")}</h2>
+    return `<h2>${t("묵상", "Journal")}</h2>
     <p class="sub">${t("읽은 말씀을 마음에 남겨 보세요. 여기에만 저장됩니다.", "Leave a line from what you read. These stay private.")}</p>
     <section class="soon-card journal-today">
       <h3>${t("오늘의 묵상", "Today’s reflection")}</h3>
@@ -558,7 +556,7 @@
 
   function soonHTML() {
     const talks = weekTalks();
-    return `${church()}<h2>${t("2027 순", "2027 Small group")}</h2>
+    return `<h2>${t("2027 순", "2027 Small group")}</h2>
     <p class="sub">${t("이번 주 함께 읽고 나눕니다.", "Read together this week and talk.")}</p>
     <section class="soon-card">
       <h3>${t("이번 주 나눔", "This week’s conversation")}</h3>
@@ -571,7 +569,7 @@
     const f = focusDay();
     const verses = versesFor(f.day);
     const vd = verses.find((v) => v.text && v.text.length <= 90) || verses[0];
-    return `${church()}<div class="hero compact">${mark()}<div><h1>[HIM]</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())} · 2027</span></div></div>
+    return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
     ${focusHTML()}${weekHTML()}${zoomBtn()}${sundaySoonBtn()}
     ${vd ? `<blockquote class="verse-day"><p>${esc(vd.text)}</p><cite>${esc(vd.ref)}</cite></blockquote>` : ""}
     <button class="btn big" data-act="nav" data-v="plan">${t("전체 통독 보기", "See the full reading plan")}</button>`;
@@ -620,7 +618,7 @@
       <div class="row spread cal-nav"><button class="link" data-act="plan-month" data-m="${prev}">‹ ${esc(monthName(prev))}</button><b>${esc(monthName(month))}</b><button class="link" data-act="plan-month" data-m="${next}">${esc(monthName(next))} ›</button></div>
       <div class="cal-scroll"><button class="cal-card" data-act="cal-open" data-m="${month}"><img src="${calSrc(month)}" alt="${esc(monthName(month))} 2027 ${t("달력", "calendar")}"></button></div>
       <p class="sub center">${t("달력을 누르면 크게 볼 수 있습니다. 작은 화면에서는 밀어서 날짜를 볼 수 있습니다.", "Tap the calendar to open it larger. On a small screen, drag to read the dates.")}</p>` : "";
-    return `${church()}<h2>2027 HIM</h2>
+    return `<h2>2027 HIM</h2>
     <span class="sub">${t("일요일은 순에서 함께 읽고 나눕니다. 월요일–수요일에 함께 읽고, 줌은 월요일–수요일 오후 10시입니다. 토요일은 예습 영상입니다.", "Sunday is for reading and sharing in the small group. Read together Monday through Wednesday, with Zoom Monday through Wednesday at 10PM. Saturday is the preview video.")} · ${md(PLAN.days[0].date)} – ${md(PLAN.days[PLAN.days.length - 1].date)}</span>
     ${zoomBtn()}
     <div class="road-prog"><span class="bar"><i style="width:${done / PLAN.days.length * 100}%"></i></span><span class="sub">${t("완료 " + done + " / " + PLAN.days.length, "Done " + done + " of " + PLAN.days.length)}</span></div>
@@ -633,8 +631,8 @@
   function settingsHTML() {
     const sampleDay = PLAN.days[0];
     const sample = (versesFor(sampleDay)[0] || { text: "" }).text;
-    return `${church()}<h2>${t("설정", "Settings")}</h2>
-    <section class="set"><h3>${t("이름", "Name")}</h3>
+    return `<h2>${t("설정", "Settings")}</h2>
+    <section class="set"><h3>${t("프로필", "Profile")}</h3>
       <div class="profile">${avatarHTML((Auth.user && Auth.user.name) || S.name, Auth.user && Auth.user.photo, "lg")}<b>${esc((Auth.user && Auth.user.name) || S.name || "")}</b></div>
     </section>
     <section class="set"><h3>${t("글자 크기", "Text size")}</h3>${seg("set-size", S.size, [["s", t("작게", "Small")], ["m", t("보통", "Medium")], ["l", t("크게", "Large")]])}<div class="sample"><span>${t("미리 보기", "Preview")}</span><p>${esc(sample)}</p></div></section>
@@ -663,7 +661,7 @@
       const on = say && say.id === d.id && say.k === i;
       return `${head}<li class="verse${on ? " speaking" : ""}" data-i="${i}">${hasTTS ? numBtn(v, i) : `<span class="n">${v.n}</span>`}<div>${esc(v.text)}</div></li>`;
     }).join("");
-    return `${church()}<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("순", "Group") : t("홈", "Home")}</button>${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("순", "Group") : t("홈", "Home")}</button>${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
