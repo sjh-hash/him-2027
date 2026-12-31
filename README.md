@@ -1,4 +1,4 @@
-# HIM — daily devotion together
+🐑🐑 # 2027 HIM 통독
 
 [2027 HIM Linktree](url)
 [HIM Instagram](url)
