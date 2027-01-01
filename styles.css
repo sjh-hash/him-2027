@@ -351,7 +351,10 @@ body.cal-open{overflow:hidden}
 .tabbar>div.tabs-7{grid-template-columns:repeat(7,minmax(0,1fr))}
 .tabbar>div.tabs-6,.tabbar>div.tabs-7{grid-auto-columns:minmax(0,1fr)}
 .tabbar>div.tabs-6 button,.tabbar>div.tabs-7 button{font-size:clamp(9px,2.5vw,10px)}
-.audience{font:inherit;font-size:14px;color:var(--accent);background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:8px;max-width:60%;min-height:40px}
+.reference-picker select,.audience{font:inherit;font-size:14px;color:var(--accent);background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:8px;max-width:60%;min-height:40px}
 .community-feed .note{gap:10px;overflow-wrap:anywhere}
 .community-feed p{white-space:pre-wrap}
 .composer textarea{min-height:130px}
+.post-author{display:grid;gap:2px;flex:1;min-width:0}
+.reference-picker .ref-book{max-width:100%;flex:1;min-width:0}
+.post-reference{color:var(--accent);font-size:14px}

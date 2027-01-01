@@ -616,6 +616,26 @@
   const rawInvite = value => value.replace(/[-\s]/g, "").toUpperCase();
   const displayInvite = value => rawInvite(value).replace(/(.{4})(?=.)/g, "$1-");
 
+  let draftRef = null;
+  function readingReference() {
+    const current = chaptersFor(dayById(ui.id))[ui.chapter];
+    return current ? {book: current.book, chapter: current.start} : null;
+  }
+  function referenceLabel({book, chapter}) {
+    return t(BIB.kon[book] + " " + chapter + (book === 18 ? "편" : "장"), BIB.enn[book] + " " + chapter);
+  }
+  function referencePicker(ref) {
+    return `<div class="row reference-picker">
+      <select aria-label="${t("성경 책", "Book")}" class="ref-book" ${posting ? "disabled" : ""}>
+        <option value="">${t("본문 선택 (선택 사항)", "Add a passage (optional)")}</option>
+        ${t(BIB.kon, BIB.enn).map((name,i) => `<option value="${i}" ${ref?.book === i ? "selected" : ""}>${esc(name)}</option>`).join("")}
+      </select>
+      ${ref ? `<select aria-label="${t("장", "Chapter")}" class="ref-chapter" ${posting ? "disabled" : ""}>
+        ${BIB.ko[ref.book].map((_,i) => `<option value="${i+1}" ${ref.chapter === i+1 ? "selected" : ""}>${i+1}${t(ref.book === 18 ? "편" : "장", "")}</option>`).join("")}
+      </select>` : ""}
+    </div>`;
+  }
+  let editingPost = null;
   let feed = { posts: [] }, draft = "", audience = "private", posting = false, feedRequest = 0;
   function audienceLabel(value) {
     return { all: t("전체", "Everyone"), group: t("그룹", "Group"), private: t("개인", "Only me") }[value];
@@ -629,23 +649,37 @@
   }
   function communityHTML() {
     return `<div class="row spread"><h2>${t("커뮤니티", "Community")}</h2>
-      <button class="link" data-act="feed-refresh">${t("새로고침", "Refresh")}</button></div>
+      <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button></div>
       <section class="soon-card composer">
         <h3><label for="reflection">${t("오늘의 묵상 은?", "What’s your reflection today?")}</label></h3>
+        ${referencePicker(draftRef)}
         <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(draft)}</textarea>
-        <div class="row spread">${audienceSelect()}<button class="btn primary" data-act="publish" ${posting ? "disabled" : ""}>${t("게시하기", "Post")}</button></div>
+        <div class="row spread">${audienceSelect()}<button class="btn primary" data-act="publish" ${editingPost || posting ? "disabled" : ""}>${t("게시하기", "Post")}</button></div>
         <span class="sub">${t("전체 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
       </section>
       <section class="feed community-feed"><h3>${t("최근 묵상", "Recent reflections")}</h3>
       ${feed.posts.map(p => `<article class="note">
-        <div class="row spread"><b>${esc(p.name)}${p.mine ? t(" · 나", " · You") : ""}</b>
-        <span class="sub">${new Date(p.at).toLocaleString(S.lang === "en" ? "en-US" : "ko-KR", {dateStyle:"medium", timeStyle:"short"})}</span></div>
-        <p>${esc(p.text)}</p>
-        ${p.mine ? `<div class="row spread">${audienceSelect(p)}<button class="link" data-act="post-delete" data-id="${p.id}">${t("삭제", "Delete")}</button></div>` : `<span class="sub">${audienceLabel(p.visibility)}</span>`}
+        <div class="row">${avatarHTML(p.name, p.photo)}
+          <div class="post-author"><b>${esc(p.name)}${p.mine ? t(" · 나", " · You") : ""}</b>
+          <span class="sub">${new Date(p.at).toLocaleString(S.lang === "en" ? "en-US" : "ko-KR", {dateStyle:"medium", timeStyle:"short"})}</span></div>
+        </div>
+        ${editingPost?.id === p.id ? `
+          ${referencePicker(editingPost.reference)}
+          <textarea id="post-text" aria-label="${t("묵상 수정", "Edit reflection")}" maxlength="2000" ${posting ? "disabled" : ""}>${esc(editingPost.text)}</textarea>
+          ${audienceSelect(editingPost)}
+          <div class="row">
+            <button class="btn primary" data-act="post-save" ${posting ? "disabled" : ""}>${t("저장", "Save")}</button>
+            <button class="btn" data-act="post-cancel" ${posting ? "disabled" : ""}>${t("취소", "Cancel")}</button>
+            <button class="link" data-act="post-delete" data-id="${p.id}" ${posting ? "disabled" : ""}>${t("삭제", "Delete")}</button>
+          </div>` : `
+          ${p.reference ? `<strong class="post-reference">${esc(referenceLabel(p.reference))}</strong>` : ""}
+          <p>${esc(p.text)}</p>
+          <div class="row spread"><span class="sub">${p.previousGroup ? t("이전 그룹", "Previous group") : audienceLabel(p.visibility)}</span>
+          ${p.mine && !editingPost && !posting && !feed.loading ? `<button class="link" data-act="post-edit" data-id="${p.id}">${t("수정", "Edit")}</button>` : ""}</div>`}
       </article>`).join("")}
       ${feed.error ? `<p role="alert">${t("불러오지 못했어요. 새로고침해 주세요.", "Couldn’t load posts. Please refresh.")}</p>` :
         feed.loading ? `<p role="status">${t("불러오는 중…", "Loading…")}</p>` :
-        feed.next ? `<button class="btn" data-act="feed-more">${t("더 보기", "Load more")}</button>` :
+        feed.next ? `<button class="btn" data-act="feed-more" ${editingPost || posting ? "disabled" : ""}>${t("더 보기", "Load more")}</button>` :
         !feed.posts.length ? `<p class="sub">${t("아직 게시된 묵상이 없어요.", "No reflections yet.")}</p>` : ""}
       </section>`;
   }
@@ -685,21 +719,38 @@
       const res = await fetch("/api/community", { method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({ ...change, code: feed.group?.code }) });
       if (!res.ok) throw new Error();
-      if (change.action === "create") { draft = ""; audience = "private"; }
+      if (change.action === "edit") {
+        const post = feed.posts.find(p => p.id === change.id);
+        if (post) Object.assign(post, { text: change.text, reference:change.reference, visibility: change.visibility, previousGroup: false });
+      }
+      if (change.action === "delete") feed.posts = feed.posts.filter(p => p.id !== change.id);
+      editingPost = null;
+      if (change.action === "create") { draft = ""; draftRef = null; audience = "private"; }
       toast(t("저장했습니다.", "Saved."));
     } catch { toast(t("저장하지 못했어요. 다시 시도해 주세요.", "Couldn’t save. Please try again.")); }
     finally {
       posting = false;
-      if (ui.view === "community") loadFeed();
+      if (ui.view === "community") change.action === "create" ? loadFeed() : render();
     }
   }
   document.addEventListener("change", e => {
+    if (e.target.matches(".reference-picker select")) {
+      const picker = e.target.closest(".reference-picker");
+      const book = picker.querySelector(".ref-book").value;
+      const chapter = e.target.matches(".ref-book") ? 1 : Number(e.target.value);
+      const ref = book === "" ? null : { book: Number(book), chapter };
+      if (picker.closest(".composer")) draftRef = ref;
+      else editingPost.reference = ref;
+      picker.outerHTML = referencePicker(ref);
+      return;
+    }
     if (!e.target.matches(".audience")) return;
     const id = e.target.dataset.post, visibility = e.target.value;
     if (!id) { audience = visibility; return; }
-    if (confirm(t("공개 범위를 변경할까요?", "Change visibility?") + " → " + e.target.selectedOptions[0].text))
-      changePost({action:"visibility", id, visibility});
-    else render();
+    if (editingPost?.id === id) {
+      editingPost.visibility = visibility;
+      editingPost.previousGroup = false;
+    }
   });
 
   function soonHTML() {
@@ -1193,7 +1244,10 @@
     setTimeout(() => o.remove(), 3600);
   }
   function go(view) {
+    if (ui.view === "read" && view === "community" && !draft) draftRef = readingReference();
+    if (ui.view === "community" && view === "community" && editingPost) return;
     if (ui.view === "community" && view !== "community") {
+      editingPost = null;
       ++feedRequest;
       feed = { posts: [] };
       audience = "private";
@@ -1296,7 +1350,21 @@
     "feed-more"() { loadFeed(true); },
     publish() {
       if (!draft.trim()) return $("#reflection").focus();
-      changePost({action:"create", text:draft.trim(), visibility:audience});
+      changePost({action:"create", text:draft.trim(), reference:draftRef, visibility:audience});
+    },
+    "post-edit"(el) {
+      const post = feed.posts.find(p => p.mine && p.id === el.dataset.id);
+      if (!post || posting) return;
+      editingPost = { ...post };
+      render();
+      $("#post-text").focus();
+    },
+    "post-cancel"() { editingPost = null; render(); },
+    "post-save"() {
+      const { id, text, visibility, previousGroup } = editingPost;
+      if (!text.trim()) return $("#post-text").focus();
+      if (previousGroup) return toast(t("공개 범위를 선택해 주세요.", "Choose a new audience."));
+      changePost({ action:"edit", id, text:text.trim(), reference:editingPost.reference, visibility });
     },
     "post-delete"(el) {
       if (confirm(t("이 게시글을 삭제할까요?", "Delete this post?"))) changePost({action:"delete", id:el.dataset.id});
@@ -1306,6 +1374,7 @@
       if (!text) return $("#note").focus();
       if (posting || (draft && draft !== text && !confirm(t("작성 중인 글을 바꿀까요?", "Replace your draft?")))) return;
       saveNote(ui.id);
+      draftRef = readingReference();
       draft = text;
       audience = "private";
       go("community");
@@ -1321,6 +1390,7 @@
       ++feedRequest;
       feed = { posts: [] };
       draft = "";
+      draftRef = null;
       audience = "private";
       marks = {};
       roster = null;
@@ -1464,6 +1534,7 @@
     if (el && acts[el.dataset.act]) acts[el.dataset.act](el);
   });
   document.addEventListener("input", (e) => {
+    if (e.target.id === "post-text" && editingPost) editingPost.text = e.target.value;
     if (e.target.id === "reflection") draft = e.target.value;
     if (e.target.id === "group-code" && !e.isComposing) {
       const field = e.target;
