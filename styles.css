@@ -291,7 +291,8 @@ body.cal-open{overflow:hidden}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.5);opacity:0}}
 @keyframes fade{to{opacity:0}}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}.cheer{animation:none}}
-.esv-chapter div{white-space:pre-wrap;font-size:calc(18px * var(--fs));line-height:1.8;margin-bottom:12px}
+.esv-audio{display:block;width:100%;min-width:0;margin-bottom:18px}
+.esv-chapter,.esv-text{min-width:0}
 
 .solas{padding:16px 18px 4px;background:var(--surface);border:1px solid var(--line);border-radius:16px}
 .solas h2{font-size:18px;margin:0 0 12px}

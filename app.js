@@ -365,6 +365,7 @@
   };
 
   function render() {
+    stopEsvAudio();
     if (say && (S.program === "esv" || ui.view !== "read" || ui.id !== say.id)) sayStop();
     if (ccm.on && ui.view !== "read") ccmStop();
     document.documentElement.lang = S.lang === "en" ? "en" : "ko";
@@ -385,6 +386,21 @@
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
       v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
+    v.querySelectorAll("[data-esv-verse]").forEach(node => {
+      const details = node.closest("details");
+      const load = async () => {
+        if (node.dataset.loaded || (details && !details.open)) return;
+        node.dataset.loaded = "1";
+        try {
+          node.textContent = (await esvText(node.dataset.esvVerse)).replace(/\[\d+\]/g, "").trim();
+        } catch {
+          delete node.dataset.loaded;
+          node.textContent = t("본문을 불러오지 못했습니다.", "Verse unavailable.");
+        }
+      };
+      if (details) details.addEventListener("toggle", load);
+      else load();
+    });
     const here = ui.view === "read" ? ui.back : ui.view;
     bar.hidden = ui.view === "setup" || ui.view === "login" || !!ui.cal;
     const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Reading")]];
@@ -433,7 +449,7 @@
     const th = THEMES[month - 1];
     if (!th) return "";
     const ref = S.lang === "en" ? th.en : th.ko;
-    return `<section class="month-theme"><span class="sub">${esc(monthName(month))} · ${t("이 달의 말씀", "This month’s word")}</span><b>${esc(th.motto)}</b><p>${S.program === "esv" ? esvLink(th.en) : esc(themeVerse(th))}</p><cite>${esc(ref)}</cite></section>`;
+    return `<section class="month-theme"><span class="sub">${esc(monthName(month))} · ${t("이 달의 말씀", "This month’s word")}</span><b>${esc(th.motto)}</b><p>${S.program === "esv" ? esvTheme(th.en) : esc(themeVerse(th))}</p><cite>${esc(ref)}</cite></section>`;
   };
   const zoomBtn = () => `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${t("오늘 밤 10시 Zoom", "Zoom tonight at 10")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
   const sundaySoonBtn = () => new Date().getDay() === 0
@@ -597,7 +613,7 @@
       ${Object.entries(meanings).map(([motto, meaning]) => `<details>
         <summary><b lang="la">${motto}</b><span>${meaning}</span></summary>
         <ul>${THEMES.filter(th => th.motto === motto).map(th => `<li>${S.program === "esv"
-          ? esvLink(th.en)
+          ? `<p>${esvTheme(th.en)}</p><cite>${esc(th.en)} (ESV)</cite>`
           : `<p>${esc(themeVerse(th))}</p><cite>${esc(th.ko)}</cite>`}</li>`).join("")}</ul>
       </details>`).join("")}
     </section>`;
@@ -686,11 +702,29 @@
     </section>
     <section class="set"><span id="reset" class="row"><button class="btn danger" data-act="reset-ask">${t("진행 기록 초기화", "Reset progress")}</button></span></section>
     <p class="sub center">HIM · 2027 · ${t("카카오 계정에 저장됩니다", "Saved to your Kakao account")}</p>
-    <p class="sub center">${t("성경 본문: 개역한글 · World English Bible (퍼블릭 도메인)", "Scripture: Korean Revised Version (Hangul) · World English Bible (public domain)")}</p>`;
+    <p class="sub center">${t("성경 본문: 개역한글 · English Standard Version (ESV)", "Scripture: Korean Revised Version (Hangul) · English Standard Version (ESV)")}</p>
+    <p class="sub center">Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), copyright © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. ESV audio © Crossway.</p>`;
   }
 
-  function esvLink(ref) {
-    return `<a class="link" href="https://www.esv.org/${encodeURIComponent(ref)}/" target="_blank" rel="noopener noreferrer">${esc(ref)} · ESV.org ↗</a>`;
+  function esvTheme(ref) {
+    return `<span data-esv-verse="${esc(ref)}">${t("불러오는 중…", "Loading…")}</span>`;
+  }
+
+  async function esvText(ref) {
+    const response = await fetch("/api/esv?q=" + encodeURIComponent(ref), { cache: "no-store" });
+    if (!response.ok) throw new Error("ESV unavailable");
+    const { text } = await response.json();
+    if (!text?.trim()) throw new Error("Empty passage");
+    return text;
+  }
+
+  function stopEsvAudio() {
+    const player = $(".esv-audio");
+    if (!player) return;
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    ccmDuck();
   }
 
   function chaptersFor(day) {
@@ -709,15 +743,20 @@
   }
 
   async function loadEsvChapter(section) {
-    const body = section.querySelector("div");
+    const body = section.querySelector(".esv-text");
+    body.textContent = t("불러오는 중…", "Loading…");
     try {
-      const response = await fetch("/api/esv?q=" + encodeURIComponent(section.dataset.ref), { cache: "no-store" });
-      if (!response.ok) throw new Error();
-      const { text } = await response.json();
-      if (!text) throw new Error();
-      body.textContent = text;
+      const text = await esvText(section.dataset.ref);
+      // Crossway marks verse boundaries with bracketed numbers, including skipped numbers.
+      const [intro, ...parts] = text.split(/\[(\d+)\]/);
+      const rows = [];
+      for (let i = 0; i < parts.length; i += 2) {
+        rows.push(`<li class="verse"><span class="n">${parts[i]}</span><div>${esc(parts[i + 1].trim())}</div></li>`);
+      }
+      body.innerHTML = `${intro.trim() ? `<p>${esc(intro.trim())}</p>` : ""}
+        <ol class="verses">${rows.join("")}</ol><p class="sub">(${esc(section.dataset.ref)}, ESV)</p>`;
     } catch {
-      body.textContent = t("아래 링크에서 ESV 본문을 읽어 주세요.", "Open this chapter on ESV.org using the link below.");
+      body.innerHTML = `<button class="btn" data-act="esv-retry">${t("본문 다시 불러오기", "Retry loading chapter")}</button>`;
     }
   }
 
@@ -726,6 +765,7 @@
     const next = ui.chapter + delta;
     if (next < 0 || next >= chaptersFor(day).length) return;
     sayStop();
+    stopEsvAudio();
     ui.chapter = next;
     const page = $(".chapter-page");
     page.innerHTML = chapterHTML(day);
@@ -736,11 +776,21 @@
 
   function bindReader(root, day) {
     const esv = root.querySelector(".esv-chapter");
-    if (esv) loadEsvChapter(esv);
+    if (esv) {
+      loadEsvChapter(esv);
+      const player = esv.querySelector("audio");
+      player.onplay = player.onpause = player.onended = ccmDuck;
+      player.onerror = () => {
+        if (!player.hasAttribute("src")) return;
+        esv.querySelector(".audio-error").hidden = false;
+        ccmDuck();
+      };
+    }
     const page = $(".chapter-page");
     if (!page || chaptersFor(day).length < 2) return;
     let start;
     page.ontouchstart = (e) => {
+      if (e.target.closest("audio")) { start = null; return; }
       start = e.touches.length === 1 ? e.touches[0] : null;
     };
     page.ontouchcancel = () => { start = null; };
@@ -773,7 +823,9 @@
     }).join("");
     return `<h3 aria-live="polite">${esc(ref)}</h3>${controls}
       ${hasTTS && verses.length ? `<button class="link" data-act="say-all">${sayAllLabel()}</button>` : ""}
-      ${english ? `<section class="esv-chapter" data-ref="${esc(ref)}"><div aria-live="polite">${t("불러오는 중…", "Loading…")}</div>${esvLink(ref)}</section>`
+      ${english ? `<section class="esv-chapter" data-ref="${esc(ref)}"><audio class="esv-audio" controls preload="none" controlslist="nodownload" aria-label="${esc(ref)} ESV" src="/api/esv?audio=1&amp;q=${encodeURIComponent(ref)}"></audio>
+        <span class="sub audio-error" role="status" hidden>${t("ESV 오디오를 불러오지 못했습니다.", "ESV audio unavailable.")}</span>
+        <div class="esv-text"></div></section>`
         : `<ol class="verses">${body}</ol>`}
       ${controls}`;
   }
@@ -866,7 +918,8 @@
   }
   function ccmDuck() {
     if (!ccm.audio) return;
-    ccm.audio.volume = say ? 0.18 : 0.55;
+    const player = $(".esv-audio");
+    ccm.audio.volume = say || (player && !player.paused && !player.error) ? 0.18 : 0.55;
   }
   function ccmStart() {
     const a = ccmEnsure();
@@ -961,6 +1014,7 @@
   }
 
   const acts = {
+    "esv-retry"(el) { loadEsvChapter(el.closest(".esv-chapter")); },
     chapter(el) { turnChapter(Number(el.dataset.step)); },
     "group-refresh"() { refreshGroup(); },
     "group-create"() {
