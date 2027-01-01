@@ -33,11 +33,14 @@ test("signed-in accounts only see their current group's streaks", async () => {
   await request("a", { action: "create", name: "  " }, 400);
   const a = await request("a", { action: "create", name: "사랑순" });
   const b = await request("b", { action: "create", name: "은혜순" });
-  assert.match(a.group.code, /^[0-9A-F]{12}$/);
+  assert.match(a.group.code, /^[A-HJ-NP-Z2-9]{8}$/);
   assert.notEqual(a.group.code, b.group.code);
   await request("c", { action: "join", code: "invalid" }, 404);
   const join = code => ({ action: "join", code: code.toLowerCase() });
-  await Promise.all(["c","d"].map(id => request(id, join(a.group.code))));
+  stores.groups.setJSON("groups/ABCDEF012345", { name: "Existing group" });
+  assert.equal((await request("legacy", join("ABCD-EF01-2345"))).group.name, "Existing group");
+  await request("other", join("ABCDEF012"), 404);
+  await Promise.all(["c","d"].map(id => request(id, join(a.group.code.slice(0, 4) + "-" + a.group.code.slice(4)))));
   stores.progress.setJSON("user:c", { streak: 9, meta: { notes: "private" } });
   const results = await request("a");
   assert.deepEqual(results.people.map(p => p.id).sort(), ["a","c","d"]);

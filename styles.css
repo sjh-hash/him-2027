@@ -310,3 +310,7 @@ body.cal-open{overflow:hidden}
 .chapter-nav{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .chapter-nav .btn{min-height:44px;padding:0 12px;font-size:15px}
 .chapter-nav .btn:disabled{opacity:.4;cursor:default}
+
+/* Frame the illustrated header of each 2670 × 1921 calendar above its date grid. */
+.month-banner{position:relative;overflow:hidden;aspect-ratio:2240/430;border-radius:14px;background:#fcf2e6}
+.month-banner img{position:absolute;width:119.2%;max-width:none;height:auto;left:-9.6%;top:-37%}

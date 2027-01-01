@@ -1,6 +1,7 @@
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { cleanPhoto, groupStore, json, progressStore, readSession } from "./_lib.js";
 
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const read = (store, key) => store.get(key, { type: "json" });
 
 export default async function group(req, context, stores) {
@@ -27,12 +28,12 @@ export default async function group(req, context, stores) {
       const name = typeof body.name === "string" && body.name.trim();
       if (!name || name.length > 40) return json({ error: "name" }, 400);
       do {
-        code = randomBytes(6).toString("hex").toUpperCase();
+        code = Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
       } while (await read(groups, "groups/" + code));
       await groups.setJSON("groups/" + code, { name });
     } else if (body?.action === "join") {
-      code = String(body.code || "").trim().toUpperCase();
-      if (!/^[A-F0-9]{12}$/.test(code) || !await read(groups, "groups/" + code)) return json({ error: "code" }, 404);
+      code = String(body.code || "").replace(/[-\s]/g, "").toUpperCase();
+      if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code) || !await read(groups, "groups/" + code)) return json({ error: "code" }, 404);
     } else return json({ error: "action" }, 400);
 
     membership = { code, name: user.name, photo: user.photo };

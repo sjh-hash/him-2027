@@ -552,6 +552,9 @@
     </section>`;
   }
 
+  const rawInvite = value => value.replace(/[-\s]/g, "").toUpperCase();
+  const displayInvite = value => rawInvite(value).replace(/(.{4})(?=.)/g, "$1-");
+
   function soonHTML() {
     const title = `<h2>${t("2027 순", "2027 Small group")}</h2>`;
     if (groupBusy) return title + `<p role="status">${t("불러오는 중…", "Loading…")}</p>`;
@@ -560,7 +563,7 @@
       <section class="soon-card">
         <h3>${t("순 참여하기", "Join a group")}</h3>
         <p class="sub">${t("순원끼리 이름, 사진, 연속 읽기 기록을 공유합니다.", "Members share names, photos and reading streaks.")}</p>
-        <input id="group-code" aria-label="${t("순 코드", "Invite code")}" placeholder="${t("순 코드 12자리", "12-character invite code")}" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <input id="group-code" aria-label="${t("순 코드", "Invite code")}" placeholder="${t("순 코드 (XXXX-XXXX)", "Invite code (XXXX-XXXX)")}" autocapitalize="characters" autocomplete="off" spellcheck="false">
         <button class="btn primary" data-act="group-join">${t("참여하기", "Join")}</button>
       </section>
       <section class="soon-card">
@@ -574,7 +577,7 @@
       <section class="soon-card">
         <h3>${t("순 초대 코드", "Invite code")}</h3>
         <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 순원에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
-        <div class="row spread"><strong>${esc(code)}</strong>
+        <div class="row spread"><strong>${esc(displayInvite(code))}</strong>
         <button class="btn" data-act="group-copy">${t("복사", "Copy")}</button></div>
       </section>
       <div class="row spread"><button class="link" data-act="group-refresh">${t("새로고침", "Refresh")}</button>
@@ -601,14 +604,15 @@
   }
 
   function homeHTML() {
+    const month = new Date().getMonth() + 1;
     const english = S.program === "esv";
     const verse = english
       ? "The grass withers, the flower fades, but the word of our God will stand forever."
-      : themeVerse({ book: 22, chapter: 40, verse: 8 });
+      : "풀은 마르고 꽃은 시드나 우리 하나님의 말씀은 영원히 서리라 하라";
     return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
+    <div class="month-banner"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></div>
     ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
     <blockquote class="verse-day"><p>${esc(verse)}</p><cite>${english ? "Isaiah 40:8 (ESV)" : "이사야 40:8"}</cite></blockquote>
-    <button class="btn big" data-act="nav" data-v="plan">${t("전체 통독 보기", "See the full reading plan")}</button>
     ${solasHTML()}`;
   }
 
@@ -965,8 +969,8 @@
       refreshGroup({ action: "create", name });
     },
     "group-join"() {
-      const code = $("#group-code").value.trim().toUpperCase();
-      if (!/^[A-F0-9]{12}$/.test(code)) return toast(t("순 코드를 확인해 주세요.", "Check your invite code."));
+      const code = rawInvite($("#group-code").value);
+      if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code)) return toast(t("순 코드를 확인해 주세요.", "Check your invite code."));
       refreshGroup({ action: "join", code });
     },
     "group-leave"() {
@@ -974,7 +978,7 @@
         refreshGroup({ action: "leave", code: roster.group.code });
     },
     async "group-copy"() {
-      const code = roster.group.code;
+      const code = displayInvite(roster.group.code);
       try {
         await navigator.clipboard.writeText(code);
         toast(t("순 코드를 복사했습니다.", "Invite code copied."));
@@ -1112,6 +1116,14 @@
     if (el && acts[el.dataset.act]) acts[el.dataset.act](el);
   });
   document.addEventListener("input", (e) => {
+    if (e.target.id === "group-code" && !e.isComposing) {
+      const field = e.target;
+      const before = field.value.slice(0, field.selectionStart);
+      const cursor = displayInvite(before).length;
+      field.value = displayInvite(field.value);
+      field.setSelectionRange(cursor, cursor);
+      return;
+    }
     if (e.target.id !== "note" || ui.view !== "read" || !ui.id) return;
     if (e.target.value.trim()) return;
     if (!M.notes[ui.id]) return;
