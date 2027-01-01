@@ -651,13 +651,17 @@
     return `<div class="row spread"><h2>${t("커뮤니티", "Community")}</h2>
       <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button></div>
       <section class="soon-card composer">
-        <h3><label for="reflection">${t("오늘의 묵상 은?", "What’s your reflection today?")}</label></h3>
+        <h3><label for="reflection">${t("오늘의 묵상은?", "What’s your reflection today?")}</label></h3>
         ${referencePicker(draftRef)}
         <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(draft)}</textarea>
         <div class="row spread">${audienceSelect()}<button class="btn primary" data-act="publish" ${editingPost || posting ? "disabled" : ""}>${t("게시하기", "Post")}</button></div>
         <span class="sub">${t("전체 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
       </section>
-      <section class="feed community-feed"><h3>${t("최근 묵상", "Recent reflections")}</h3>
+      ${feed.unlocked === false ? `<section class="soon-card" role="status">
+        <h3>🔒 ${t("오늘의 묵상을 먼저 남겨 주세요", "Share your reflection first")}</h3>
+        <span class="sub">${t("묵상을 게시하면 다른 멤버들이 오늘 나눈 글을 볼 수 있어요. 개인으로 게시해도 열립니다. 미국 서부 시간 자정에 모든 글이 피드에서 사라집니다.", "Post a reflection to see today’s posts from others. Private posts count too. The feed clears at midnight Pacific time.")}</span>
+      </section>` : ""}
+      <section class="feed community-feed"><h3>${t("오늘의 묵상", "Today’s reflections")}</h3>
       ${feed.posts.map(p => `<article class="note">
         <div class="row">${avatarHTML(p.name, p.photo)}
           <div class="post-author"><b>${esc(p.name)}${p.mine ? t(" · 나", " · You") : ""}</b>
@@ -680,14 +684,27 @@
       ${feed.error ? `<p role="alert">${t("불러오지 못했어요. 새로고침해 주세요.", "Couldn’t load posts. Please refresh.")}</p>` :
         feed.loading ? `<p role="status">${t("불러오는 중…", "Loading…")}</p>` :
         feed.next ? `<button class="btn" data-act="feed-more" ${editingPost || posting ? "disabled" : ""}>${t("더 보기", "Load more")}</button>` :
-        !feed.posts.length ? `<p class="sub">${t("아직 게시된 묵상이 없어요.", "No reflections yet.")}</p>` : ""}
+        feed.unlocked && !feed.posts.length ? `<p class="sub">${t("아직 게시된 묵상이 없어요.", "No reflections yet.")}</p>` : ""}
       </section>`;
   }
 
+  let resetTimer;
+  function checkFeedDay() {
+    if (ui.view !== "community" || !feed.resetsAt || Date.now() < feed.resetsAt) return;
+    editingPost = null;
+    audience = "private";
+    feed = { posts: [] };
+    loadFeed();
+  }
+  document.addEventListener("visibilitychange", checkFeedDay);
+  window.addEventListener("pageshow", checkFeedDay);
+
   async function loadFeed(more = false) {
+    const previousReset = feed.resetsAt;
+    if (more && Date.now() >= previousReset) return checkFeedDay();
     const token = ++feedRequest;
     const previous = more ? feed.posts : [];
-    feed = { posts: previous, loading: true, next: feed.next, group: feed.group };
+    feed = { posts: previous, resetsAt: more ? previousReset : null, loading: true, next: feed.next, group: feed.group };
     render();
     try {
       const res = await fetch("/api/community" + (more ? "?before=" + encodeURIComponent(feed.next) : ""), {cache:"no-store"});
@@ -695,7 +712,10 @@
       const data = await res.json();
       if (token !== feedRequest) return;
       if (feed.group?.code !== data.group?.code && audience === "group") audience = "private";
-      feed = { ...data, posts: previous.concat(data.posts) };
+      if (more && previousReset !== data.resetsAt) return loadFeed();
+      feed = { ...data, posts: data.unlocked ? previous.concat(data.posts) : [] };
+      clearTimeout(resetTimer);
+      if (data.resetsAt) resetTimer = setTimeout(checkFeedDay, Math.max(1000, data.resetsAt - Date.now() + 10));
     } catch {
       if (token !== feedRequest) return;
       feed = { posts: [], error: true };
@@ -730,7 +750,7 @@
     } catch { toast(t("저장하지 못했어요. 다시 시도해 주세요.", "Couldn’t save. Please try again.")); }
     finally {
       posting = false;
-      if (ui.view === "community") change.action === "create" ? loadFeed() : render();
+      if (ui.view === "community") change.action === "edit" ? render() : loadFeed();
     }
   }
   document.addEventListener("change", e => {
