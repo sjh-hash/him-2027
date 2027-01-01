@@ -91,12 +91,20 @@
     let error;
     try {
       const result = await Auth.loadGroup(change);
-      if (Auth.user === account) roster = result;
+      if (Auth.user === account) {
+        roster = result;
+        updateGroupBadge();
+        if (change?.action === "nudge") toast(t("응원을 보냈어요!", "Nudge sent!"));
+      }
     } catch (e) {
-      if (e.message === "code") error = t("순 코드를 확인해 주세요.", "Check your invite code.");
+      if (e.message === "recent") {
+        const person = roster?.people.find(p => p.id === change?.target);
+        if (person) person.nudged = true;
+        error = t("24시간 안에 이미 응원을 보냈어요.", "Already nudged in the last 24 hours.");
+      } else if (e.message === "code") error = t("그룹 코드를 확인해 주세요.", "Check your invite code.");
       else {
         roster = null;
-        error = t("순 정보를 다시 불러와 주세요.", "Please reload your group.");
+        error = t("그룹 정보를 다시 불러와 주세요.", "Please reload your group.");
       }
     } finally {
       groupBusy = false;
@@ -278,11 +286,37 @@
       const id = person.id || name;
       if (!name || person.me || seen[id]) return;
       seen[id] = true;
-      rows.push({ id, name, photo: person.photo || "", streak: Math.max(0, +person.streak || 0), me: false });
+      rows.push({ id, name, nudged: person.nudged, photo: person.photo || "", streak: Math.max(0, +person.streak || 0), me: false });
     });
     rows.sort((a, b) => b.streak - a.streak || a.name.localeCompare(b.name, S.lang === "en" ? "en" : "ko"));
     return rows;
   }
+  function unreadNudges() {
+    if (!roster?.group || !Auth.user) return [];
+    const seen = readJSON("him-nudges:" + Auth.user.id, {});
+    return roster.people.filter(p => p.receivedAt > (seen[roster.group.code] || 0));
+  }
+  function updateGroupBadge() {
+    const tab = $('#tabbar [data-v="soon"]');
+    if (tab) tab.classList.toggle("has-nudge", unreadNudges().length > 0);
+  }
+  function nudgeInbox() {
+    const incoming = unreadNudges();
+    if (!incoming.length) return "";
+    const names = incoming.map(p => p.name).join(", ");
+    return `<section class="soon-card" role="status">
+      <h3>👋 ${t("응원이 도착했어요!", "You got a nudge!")}</h3>
+      <p>${esc(names)}${t(" 님이 함께 말씀을 읽자고 응원했어요.", " nudged you to read together.")}</p>
+      <button class="link" data-act="nudge-dismiss">${t("확인", "Dismiss")}</button>
+    </section>`;
+  }
+  function nudgeButton(person) {
+    if (person.me) return "";
+    const label = person.nudged ? t("보냄", "Sent") : t("응원", "Nudge");
+    return `<button class="nudge" data-act="nudge" data-id="${esc(person.id)}"
+      aria-label="${esc(person.name)} · ${label}" ${person.nudged ? "disabled" : ""}>${person.nudged ? "✓" : "👋"} ${label}</button>`;
+  }
+
   function streakBoardHTML() {
     const rows = groupStreaks();
     const top = rows[0] || { name: personName(), streak: 0 };
@@ -299,7 +333,8 @@
     return `<section class="soon-card streak-board">
       <h3><i aria-hidden="true">🔥</i> ${t("연속 읽기", "Streaks")}</h3>
       <p class="sub">${esc(lead)}</p>
-      <ol class="ranks">${rows.map((r, i) => `<li class="${r.streak === top.streak && top.streak > 0 ? "lead" : ""}${r.me ? " me" : ""}"><span>${i + 1}</span>${avatarHTML(r.name, r.photo)}<b>${esc(r.name)}${r.me && rows.length > 1 ? ` <small>${t("나", "You")}</small>` : ""}</b><em>${r.streak ? `<i aria-hidden="true">🔥</i>` : ""}${r.streak}${t("일", "d")}</em></li>`).join("")}</ol>
+      ${rows.length > 1 ? `<p class="sub">${t("한 사람에게 24시간에 한 번 응원을 보낼 수 있어요.", "Nudge each member once every 24 hours.")}</p>` : ""}
+      <ol class="ranks">${rows.map((r, i) => `<li class="${r.streak === top.streak && top.streak > 0 ? "lead" : ""}${r.me ? " me" : ""}"><span>${i + 1}</span>${avatarHTML(r.name, r.photo)}<b>${esc(r.name)}${r.me && rows.length > 1 ? ` <small>${t("나", "You")}</small>` : ""}</b><em>${r.streak ? `<i aria-hidden="true">🔥</i>` : ""}${r.streak}${t("일", "d")}</em>${nudgeButton(r)}</li>`).join("")}</ol>
     </section>`;
   }
   function planWeekSunday() {
@@ -415,9 +450,10 @@
     bar.hidden = ui.view === "setup" || ui.view === "login" || !!ui.cal;
     const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Reading")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
-    tabs.push(["soon", t("순", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
+    tabs.push(["soon", t("그룹", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
     bar.innerHTML = `<div class="${SHOW_JOURNAL ? "tabs-6" : ""}">${tabs.map(([k, l]) =>
       `<button data-act="nav" data-v="${k}"${here === k ? ' aria-current="page"' : ""}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
+    updateGroupBadge();
   }
 
   const seg = (act, curv, opts) => `<div class="seg wide" role="group">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${curv === v}">${l}</button>`).join("")}</div>`;
@@ -460,9 +496,9 @@
     const ref = S.lang === "en" ? th.en : th.ko;
     return `<section class="month-theme"><span class="sub">${esc(monthName(month))} · ${t("이 달의 말씀", "This month’s word")}</span><b>${esc(th.motto)}</b><p>${S.program === "esv" ? esvTheme(th.en) : esc(themeVerse(th))}</p><cite>${esc(ref)}</cite></section>`;
   };
-  const zoomBtn = () => `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${t("오늘 밤 10시 Zoom", "Zoom tonight at 10")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
+  const zoomBtn = () => new Date().getDay() > 3 ? "" : `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${t("오늘 밤 10시 Zoom", "Zoom tonight at 10 PM")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
   const sundaySoonBtn = () => new Date().getDay() === 0
-    ? `<button class="btn primary big" data-act="nav" data-v="soon">${t("오늘은 순에서 함께 읽고 나눕니다", "Today we read and share in the small group")}</button>`
+    ? `<button class="btn primary big" data-act="nav" data-v="soon">${t("오늘은 그룹에서 함께 읽고 나눕니다", "Today we read and share in your group")}</button>`
     : "";
   const leaderNotice = () => `<a class="notice" href="${LEADERS}" target="_blank" rel="noopener noreferrer"><em><span class="notice-ico" aria-hidden="true">📣</span>${t("공지", "Notice")}</em><b>${t("줌 방장을 모집합니다", "Recruiting Zoom leaders")}</b><span>${t("2027 HIM 성경통독 방장 사인업 · 이름을 적어 주세요", "Sign up to lead a 2027 HIM Zoom reading")}</span></a>`;
   function infoHTML() {
@@ -472,7 +508,7 @@
     <section class="info-block"><h3>${t("링크", "Links")}</h3>
       ${link(LINKTREE, ICO.linktree, "Linktree", "linktr.ee/him2027")}
       ${link(KAKAO, ICO.kakao, t("카카오톡", "KakaoTalk"), t("오픈채팅 · 비밀번호 " + KAKAO_PW, "Open chat · password " + KAKAO_PW))}
-      ${link(ZOOM, ICO.zoom, t("줌", "Zoom"), t("월–수 오후 10시", "Mon–Wed 10PM"))}
+      ${link(ZOOM, ICO.zoom, t("줌", "Zoom"), t("일–수 오후 10시", "Sun–Wed 10 PM"))}
       ${link(RJ_VIDEOS, ICO.youtube, t("리딩지저스 영상", "Reading Jesus videos"), t("공식 예습 영상 전체", "All official preview videos"))}
     </section>
     <section class="info-block"><h3>${t("문의", "Contact")}</h3>
@@ -580,32 +616,33 @@
   const displayInvite = value => rawInvite(value).replace(/(.{4})(?=.)/g, "$1-");
 
   function soonHTML() {
-    const title = `<h2>${t("2027 순", "2027 Small group")}</h2>`;
+    const title = `<h2>${t("2027 그룹", "2027 Group")}</h2>`;
     if (groupBusy) return title + `<p role="status">${t("불러오는 중…", "Loading…")}</p>`;
     if (!roster) return title + `<button class="btn" data-act="group-refresh">${t("다시 불러오기", "Reload group")}</button>`;
     if (!roster.group) return title + `
       <section class="soon-card">
-        <h3>${t("순 참여하기", "Join a group")}</h3>
-        <p class="sub">${t("순원끼리 이름, 사진, 연속 읽기 기록을 공유합니다.", "Members share names, photos and reading streaks.")}</p>
-        <input id="group-code" aria-label="${t("순 코드", "Invite code")}" placeholder="${t("순 코드 (XXXX-XXXX)", "Invite code (XXXX-XXXX)")}" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <h3>${t("그룹 참여하기", "Join a group")}</h3>
+        <p class="sub">${t("그룹 멤버끼리 이름, 사진, 연속 읽기 기록을 공유합니다.", "Members share names, photos and reading streaks.")}</p>
+        <input id="group-code" aria-label="${t("그룹 코드", "Invite code")}" placeholder="${t("그룹 코드 (XXXX-XXXX)", "Invite code (XXXX-XXXX)")}" autocapitalize="characters" autocomplete="off" spellcheck="false">
         <button class="btn primary" data-act="group-join">${t("참여하기", "Join")}</button>
       </section>
       <section class="soon-card">
         <h3>${t("새 그룹 만들기", "Create a group")}</h3>
-        <input id="group-name" maxlength="40" aria-label="${t("그룹 이름", "Group name")}" placeholder="${t("그룹 이름 (예: 사랑순)", "Group name")}">
+        <input id="group-name" maxlength="40" aria-label="${t("그룹 이름", "Group name")}" placeholder="${t("그룹 이름 (예: 사랑 그룹)", "Group name")}">
         <button class="btn" data-act="group-create">${t("그룹 만들기", "Create group")}</button>
       </section>`;
     const { name, code } = roster.group;
     return `<h2 style="overflow-wrap:anywhere">${esc(name)}</h2>
+      ${nudgeInbox()}
       ${streakBoardHTML()}
       <section class="soon-card">
-        <h3>${t("순 초대 코드", "Invite code")}</h3>
-        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 순원에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
+        <h3>${t("그룹 초대 코드", "Invite code")}</h3>
+        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 그룹 멤버에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
         <div class="row spread"><strong>${esc(displayInvite(code))}</strong>
         <button class="btn" data-act="group-copy">${t("복사", "Copy")}</button></div>
       </section>
       <div class="row spread"><button class="link" data-act="group-refresh">${t("새로고침", "Refresh")}</button>
-      <button class="link" data-act="group-leave">${t("순 나가기", "Leave group")}</button></div>`;
+      <button class="link" data-act="group-leave">${t("그룹 나가기", "Leave group")}</button></div>`;
   }
 
   function solasHTML() {
@@ -684,7 +721,7 @@
       <div class="cal-scroll"><button class="cal-card" data-act="cal-open" data-m="${month}"><img src="${calSrc(month)}" alt="${esc(monthName(month))} 2027 ${t("달력", "calendar")}"></button></div>
       <p class="sub center">${t("달력을 누르면 크게 볼 수 있습니다. 작은 화면에서는 밀어서 날짜를 볼 수 있습니다.", "Tap the calendar to open it larger. On a small screen, drag to read the dates.")}</p>` : "";
     return `<div class="row spread"><h2>2027 HIM</h2>${savedButton()}</div>
-    <span class="sub">${t("일요일은 순에서 함께 읽고 나눕니다. 월요일–수요일에 함께 읽고, 줌은 월요일–수요일 오후 10시입니다. 토요일은 예습 영상입니다.", "Sunday is for reading and sharing in the small group. Read together Monday through Wednesday, with Zoom Monday through Wednesday at 10PM. Saturday is the preview video.")} · ${md(PLAN.days[0].date)} – ${md(PLAN.days[PLAN.days.length - 1].date)}</span>
+    <span class="sub">${t("일요일은 그룹에서 함께 읽고 나눕니다. 월요일–수요일에 함께 읽고, 줌은 일요일–수요일 오후 10시입니다. 토요일은 예습 영상입니다.", "Sunday is for reading and sharing in your group. Read together Monday through Wednesday, with Zoom Sunday through Wednesday at 10 PM. Saturday is the preview video.")} · ${md(PLAN.days[0].date)} – ${md(PLAN.days[PLAN.days.length - 1].date)}</span>
     ${zoomBtn()}
     <div class="road-prog"><span class="bar"><i style="width:${done / PLAN.days.length * 100}%"></i></span><span class="sub">${t("완료 " + done + " / " + PLAN.days.length, "Done " + done + " of " + PLAN.days.length)}</span></div>
     ${SHOW_WEEK_ROAD ? weekRoadHTML(planWeekSunday()) : ""}
@@ -933,7 +970,7 @@
     const missing = d.passages.filter((p) => p.missing);
     const idx = PLAN.days.indexOf(d);
     const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
-    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("순", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
@@ -1113,6 +1150,17 @@
   }
 
   const acts = {
+    nudge(el) {
+      if (roster?.group && !el.disabled) refreshGroup({ action: "nudge", target: el.dataset.id, code: roster.group.code });
+    },
+    "nudge-dismiss"() {
+      const key = "him-nudges:" + Auth.user.id;
+      const seen = readJSON(key, {});
+      seen[roster.group.code] = Math.max(...unreadNudges().map(p => p.receivedAt));
+      try { localStorage.setItem(key, JSON.stringify(seen)); }
+      catch { roster.people.forEach(p => { p.receivedAt = 0; }); }
+      render();
+    },
     annotate(el) { editVerse(el.dataset.key); },
     highlight(el) { updateMark({ color: el.dataset.color }); },
     bookmark() { updateMark({ bookmark: !marks[panel.dataset.key]?.bookmark }); },
@@ -1129,19 +1177,19 @@
     },
     "group-join"() {
       const code = rawInvite($("#group-code").value);
-      if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code)) return toast(t("순 코드를 확인해 주세요.", "Check your invite code."));
+      if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code)) return toast(t("그룹 코드를 확인해 주세요.", "Check your invite code."));
       refreshGroup({ action: "join", code });
     },
     "group-leave"() {
-      if (confirm(t("순에서 나갈까요? 개인 통독 기록은 유지됩니다.", "Leave this group? Your reading progress will be saved.")))
+      if (confirm(t("그룹에서 나갈까요? 개인 통독 기록은 유지됩니다.", "Leave this group? Your reading progress will be saved.")))
         refreshGroup({ action: "leave", code: roster.group.code });
     },
     async "group-copy"() {
       const code = displayInvite(roster.group.code);
       try {
         await navigator.clipboard.writeText(code);
-        toast(t("순 코드를 복사했습니다.", "Invite code copied."));
-      } catch { prompt(t("순 코드", "Invite code"), code); }
+        toast(t("그룹 코드를 복사했습니다.", "Invite code copied."));
+      } catch { prompt(t("그룹 코드", "Invite code"), code); }
     },
     nav(el) { if (!Auth.user) return; go(el.dataset.v); },
     "kakao-login"() {
@@ -1325,6 +1373,7 @@
       else toast(t("카카오 로그인에 실패했습니다.", "Kakao login failed."));
     }
     render();
+    if (Auth.user && ui.view === "home") refreshGroup();
   }
   boot();
 })();

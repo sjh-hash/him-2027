@@ -2,6 +2,8 @@ import { randomInt } from "node:crypto";
 import { cleanPhoto, groupStore, json, progressStore, readSession } from "./_lib.js";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const day = 24 * 60 * 60 * 1000;
+const nudgeKey = (code, from, to) => `nudges/${code}/${from}/${to}`;
 const read = (store, key) => store.get(key, { type: "json" });
 
 export default async function group(req, context, stores) {
@@ -22,23 +24,36 @@ export default async function group(req, context, stores) {
       await groups.delete("members/" + membership.code + "/" + user.id);
       return json({ group: null, people: [] });
     }
-    if (membership) return json({ error: "changed" }, 409);
-    let code;
-    if (body?.action === "create") {
-      const name = typeof body.name === "string" && body.name.trim();
-      if (!name || name.length > 40) return json({ error: "name" }, 400);
-      do {
-        code = Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
-      } while (await read(groups, "groups/" + code));
-      await groups.setJSON("groups/" + code, { name });
-    } else if (body?.action === "join") {
-      code = String(body.code || "").replace(/[-\s]/g, "").toUpperCase();
-      if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code) || !await read(groups, "groups/" + code)) return json({ error: "code" }, 404);
-    } else return json({ error: "action" }, 400);
+    if (body?.action === "nudge") {
+      const target = body.target;
+      if (!membership || membership.code !== body.code) return json({ error: "changed" }, 409);
+      if (typeof target !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(target) || target === user.id)
+        return json({ error: "target" }, 400);
+      const recipient = await read(groups, "membership/" + target);
+      if (recipient?.code !== membership.code) return json({ error: "changed" }, 409);
+      const pair = nudgeKey(membership.code, user.id, target);
+      const last = await read(groups, pair);
+      if (last?.at > Date.now() - day) return json({ error: "recent" }, 429);
+      await groups.setJSON(pair, { at: Date.now() });
+    } else {
+      if (membership) return json({ error: "changed" }, 409);
+      let code;
+      if (body?.action === "create") {
+        const name = typeof body.name === "string" && body.name.trim();
+        if (!name || name.length > 40) return json({ error: "name" }, 400);
+        do {
+          code = Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
+        } while (await read(groups, "groups/" + code));
+        await groups.setJSON("groups/" + code, { name });
+      } else if (body?.action === "join") {
+        code = String(body.code || "").replace(/[-\s]/g, "").toUpperCase();
+        if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code) || !await read(groups, "groups/" + code)) return json({ error: "code" }, 404);
+      } else return json({ error: "action" }, 400);
 
-    membership = { code, name: user.name, photo: user.photo };
-    await groups.setJSON("members/" + code + "/" + user.id, { member: true });
-    await groups.setJSON(key, membership);
+      membership = { code, name: user.name, photo: user.photo };
+      await groups.setJSON("members/" + code + "/" + user.id, { member: true });
+      await groups.setJSON(key, membership);
+    }
   }
 
   if (!membership) return json({ group: null, people: [] });
@@ -52,9 +67,16 @@ export default async function group(req, context, stores) {
     const id = blob.key.slice(prefix.length);
     const member = await read(groups, "membership/" + id);
     if (member?.code !== code) return null;
-    const saved = await read(progress, "user:" + id);
+    const [saved, sent, received] = await Promise.all([
+      read(progress, "user:" + id),
+      id !== user.id && read(groups, nudgeKey(code, user.id, id)),
+      id !== user.id && read(groups, nudgeKey(code, id, user.id))
+    ]);
+    const cutoff = Date.now() - day;
     return {
       id, me: id === user.id,
+      nudged: sent?.at > cutoff,
+      receivedAt: received?.at > cutoff ? received.at : 0,
       name: saved?.settings?.name || member.name || "HIM",
       photo: cleanPhoto(saved?.photo || member.photo),
       streak: saved?.streak || 0

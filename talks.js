@@ -21,7 +21,7 @@ window.HIM_TALKS = {
   ],
   "2027-02-07": [
     { ko: "절기와 진영 이야기에서 하나님이 백성과 함께하시는 방식은 어떠한가요?", en: "How does God stay with his people in the feasts and the camp in the wilderness?" },
-    { ko: "광야에서 공동체가 함께 걷는다는 것이 우리 순에 주는 그림은 무엇인가요?", en: "What picture does a people walking together in the wilderness give your small group?" }
+    { ko: "광야에서 공동체가 함께 걷는다는 것이 우리 그룹에 주는 그림은 무엇인가요?", en: "What picture does a people walking together in the wilderness give your group?" }
   ],
   "2027-02-14": [
     { ko: "불신앙과 원망 앞에서 하나님은 어떻게 반응하시나요?", en: "How does God respond to unbelief and complaining in Numbers?" },
@@ -93,7 +93,7 @@ window.HIM_TALKS = {
   ],
   "2027-06-13": [
     { ko: "시편 기자가 과거를 기억하며 하나님을 찾는 이유는 무엇인가요?", en: "Why does the psalmist remember the past while seeking God?" },
-    { ko: "열방이 하나님을 찬양하라는 초청이 우리 순에 주는 의미는 무엇인가요?", en: "What does the call for the nations to praise God mean for your group?" }
+    { ko: "열방이 하나님을 찬양하라는 초청이 우리 그룹에 주는 의미는 무엇인가요?", en: "What does the call for the nations to praise God mean for your group?" }
   ],
   "2027-06-20": [
     { ko: "시편 119편이 말씀을 사랑하는 이유를 어떻게 노래하나요?", en: "How does Psalm 119 sing about loving God’s word?" },
@@ -180,7 +180,7 @@ window.HIM_TALKS = {
     { ko: "고린도 교회의 분열 앞에서 바울이 자랑하는 것은 무엇인가요?", en: "What does Paul boast in when he faces division in Corinth?" }
   ],
   "2027-11-14": [
-    { ko: "사랑에 대한 말씀과 은사에 대한 말씀이 우리 순에 주는 균형은 무엇인가요?", en: "What balance do the words on love and spiritual gifts give your group?" },
+    { ko: "사랑에 대한 말씀과 은사에 대한 말씀이 우리 그룹에 주는 균형은 무엇인가요?", en: "What balance do the words on love and spiritual gifts give your group?" },
     { ko: "고린도후서와 갈라디아서가 말하는 약한 중의 능력은 무엇인가요?", en: "What is strength in weakness according to 2 Corinthians and Galatians?" }
   ],
   "2027-11-21": [
