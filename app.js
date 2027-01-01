@@ -403,6 +403,7 @@
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg>',
     plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
     journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4" stroke-linecap="round"/></svg>',
+    community: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>',
     soon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.4"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S14 16 14.6 19"/><path d="M14.2 14.8c1.7.2 3.2 1.3 3.8 3.4"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01" stroke-linecap="round"/></svg>',
     settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>'
@@ -429,7 +430,7 @@
     } else {
       if (ui.view === "login") ui.view = S.onboarded && S.program ? "home" : "setup";
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
-      v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
+      v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
     v.querySelectorAll("[data-esv-verse]").forEach(node => {
       const details = node.closest("details");
@@ -450,8 +451,8 @@
     bar.hidden = ui.view === "setup" || ui.view === "login" || !!ui.cal;
     const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Reading")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
-    tabs.push(["soon", t("그룹", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
-    bar.innerHTML = `<div class="${SHOW_JOURNAL ? "tabs-6" : ""}">${tabs.map(([k, l]) =>
+    tabs.push(["soon", t("그룹", "Group")], ["community", t("커뮤니티", "Community")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
+    bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
       `<button data-act="nav" data-v="${k}"${here === k ? ' aria-current="page"' : ""}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
     updateGroupBadge();
   }
@@ -614,6 +615,92 @@
 
   const rawInvite = value => value.replace(/[-\s]/g, "").toUpperCase();
   const displayInvite = value => rawInvite(value).replace(/(.{4})(?=.)/g, "$1-");
+
+  let feed = { posts: [] }, draft = "", audience = "private", posting = false, feedRequest = 0;
+  function audienceLabel(value) {
+    return { all: t("전체", "Everyone"), group: t("그룹", "Group"), private: t("개인", "Only me") }[value];
+  }
+  function audienceSelect(post) {
+    const selected = post ? post.visibility : audience;
+    return `<select class="audience" aria-label="${t("공개 범위", "Visibility")}" data-post="${post?.id || ""}" ${posting ? "disabled" : ""}>
+      ${post?.previousGroup ? `<option selected disabled>${t("이전 그룹", "Previous group")}</option>` : ""}
+      ${["all","group","private"].map(v => `<option value="${v}" ${selected === v && !post?.previousGroup ? "selected" : ""} ${v === "group" && !feed.group ? "disabled" : ""}>${audienceLabel(v)}${v === "group" && feed.group ? " · " + esc(feed.group.name) : ""}</option>`).join("")}
+    </select>`;
+  }
+  function communityHTML() {
+    return `<div class="row spread"><h2>${t("커뮤니티", "Community")}</h2>
+      <button class="link" data-act="feed-refresh">${t("새로고침", "Refresh")}</button></div>
+      <section class="soon-card composer">
+        <h3><label for="reflection">${t("오늘의 묵상 은?", "What’s your reflection today?")}</label></h3>
+        <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(draft)}</textarea>
+        <div class="row spread">${audienceSelect()}<button class="btn primary" data-act="publish" ${posting ? "disabled" : ""}>${t("게시하기", "Post")}</button></div>
+        <span class="sub">${t("전체 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
+      </section>
+      <section class="feed community-feed"><h3>${t("최근 묵상", "Recent reflections")}</h3>
+      ${feed.posts.map(p => `<article class="note">
+        <div class="row spread"><b>${esc(p.name)}${p.mine ? t(" · 나", " · You") : ""}</b>
+        <span class="sub">${new Date(p.at).toLocaleString(S.lang === "en" ? "en-US" : "ko-KR", {dateStyle:"medium", timeStyle:"short"})}</span></div>
+        <p>${esc(p.text)}</p>
+        ${p.mine ? `<div class="row spread">${audienceSelect(p)}<button class="link" data-act="post-delete" data-id="${p.id}">${t("삭제", "Delete")}</button></div>` : `<span class="sub">${audienceLabel(p.visibility)}</span>`}
+      </article>`).join("")}
+      ${feed.error ? `<p role="alert">${t("불러오지 못했어요. 새로고침해 주세요.", "Couldn’t load posts. Please refresh.")}</p>` :
+        feed.loading ? `<p role="status">${t("불러오는 중…", "Loading…")}</p>` :
+        feed.next ? `<button class="btn" data-act="feed-more">${t("더 보기", "Load more")}</button>` :
+        !feed.posts.length ? `<p class="sub">${t("아직 게시된 묵상이 없어요.", "No reflections yet.")}</p>` : ""}
+      </section>`;
+  }
+
+  async function loadFeed(more = false) {
+    const token = ++feedRequest;
+    const previous = more ? feed.posts : [];
+    feed = { posts: previous, loading: true, next: feed.next, group: feed.group };
+    render();
+    try {
+      const res = await fetch("/api/community" + (more ? "?before=" + encodeURIComponent(feed.next) : ""), {cache:"no-store"});
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (token !== feedRequest) return;
+      if (feed.group?.code !== data.group?.code && audience === "group") audience = "private";
+      feed = { ...data, posts: previous.concat(data.posts) };
+    } catch {
+      if (token !== feedRequest) return;
+      feed = { posts: [], error: true };
+      audience = "private";
+    }
+    if (ui.view === "community") {
+      const typing = document.activeElement === $("#reflection");
+      const cursor = typing && $("#reflection").selectionStart;
+      render();
+      if (typing && !posting) {
+        $("#reflection").focus({preventScroll:true});
+        $("#reflection").setSelectionRange(cursor, cursor);
+      }
+    }
+  }
+  async function changePost(change) {
+    if (posting) return;
+    posting = true;
+    render();
+    try {
+      const res = await fetch("/api/community", { method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({ ...change, code: feed.group?.code }) });
+      if (!res.ok) throw new Error();
+      if (change.action === "create") { draft = ""; audience = "private"; }
+      toast(t("저장했습니다.", "Saved."));
+    } catch { toast(t("저장하지 못했어요. 다시 시도해 주세요.", "Couldn’t save. Please try again.")); }
+    finally {
+      posting = false;
+      if (ui.view === "community") loadFeed();
+    }
+  }
+  document.addEventListener("change", e => {
+    if (!e.target.matches(".audience")) return;
+    const id = e.target.dataset.post, visibility = e.target.value;
+    if (!id) { audience = visibility; return; }
+    if (confirm(t("공개 범위를 변경할까요?", "Change visibility?") + " → " + e.target.selectedOptions[0].text))
+      changePost({action:"visibility", id, visibility});
+    else render();
+  });
 
   function soonHTML() {
     const title = `<h2>${t("2027 그룹", "2027 Group")}</h2>`;
@@ -986,6 +1073,7 @@
         <button class="btn primary" data-act="finish">${isRead(d.id) ? t("묵상 저장", "Save reflection") : t("읽음으로 표시", "Mark as read")}</button>
         ${isRead(d.id) ? `<button class="btn" data-act="unread">${t("읽음 취소", "Undo read")}</button>` : ""}
       </div>
+      <button class="link" data-act="share-note">${t("커뮤니티에 묵상 공유하기", "Share reflection in Community")} ›</button>
     </section>
     <div class="row spread">
       ${prev ? `<button class="link" data-act="open" data-id="${prev.id}">‹ ${md(prev.date)}</button>` : "<span></span>"}
@@ -1104,7 +1192,20 @@
     document.body.appendChild(o);
     setTimeout(() => o.remove(), 3600);
   }
-  function go(view) { ui.view = view; if (view !== "plan") ui.cal = null; if (view !== "journal") ui.journalEdit = null; render(); window.scrollTo(0, 0); if (view === "soon") refreshGroup(); }
+  function go(view) {
+    if (ui.view === "community" && view !== "community") {
+      ++feedRequest;
+      feed = { posts: [] };
+      audience = "private";
+    }
+    ui.view = view;
+    if (view !== "plan") ui.cal = null;
+    if (view !== "journal") ui.journalEdit = null;
+    if (view === "community") loadFeed();
+    else render();
+    window.scrollTo(0, 0);
+    if (view === "soon") refreshGroup();
+  }
   function savedNotes() {
     return PLAN.days.filter((d) => M.notes[d.id] && M.notes[d.id].text);
   }
@@ -1191,6 +1292,24 @@
         toast(t("그룹 코드를 복사했습니다.", "Invite code copied."));
       } catch { prompt(t("그룹 코드", "Invite code"), code); }
     },
+    "feed-refresh"() { loadFeed(); },
+    "feed-more"() { loadFeed(true); },
+    publish() {
+      if (!draft.trim()) return $("#reflection").focus();
+      changePost({action:"create", text:draft.trim(), visibility:audience});
+    },
+    "post-delete"(el) {
+      if (confirm(t("이 게시글을 삭제할까요?", "Delete this post?"))) changePost({action:"delete", id:el.dataset.id});
+    },
+    "share-note"() {
+      const text = $("#note").value.trim();
+      if (!text) return $("#note").focus();
+      if (posting || (draft && draft !== text && !confirm(t("작성 중인 글을 바꿀까요?", "Replace your draft?")))) return;
+      saveNote(ui.id);
+      draft = text;
+      audience = "private";
+      go("community");
+    },
     nav(el) { if (!Auth.user) return; go(el.dataset.v); },
     "kakao-login"() {
       if (!Auth.login()) toast(t("카카오 로그인을 아직 연결하지 못했습니다.", "Kakao login is not connected yet."));
@@ -1199,6 +1318,10 @@
       clearTimeout(syncTimer);
       await syncProgress().catch(() => {});
       await Auth.logout();
+      ++feedRequest;
+      feed = { posts: [] };
+      draft = "";
+      audience = "private";
       marks = {};
       roster = null;
       render();
@@ -1341,6 +1464,7 @@
     if (el && acts[el.dataset.act]) acts[el.dataset.act](el);
   });
   document.addEventListener("input", (e) => {
+    if (e.target.id === "reflection") draft = e.target.value;
     if (e.target.id === "group-code" && !e.isComposing) {
       const field = e.target;
       const before = field.value.slice(0, field.selectionStart);
