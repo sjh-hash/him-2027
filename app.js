@@ -449,7 +449,7 @@
     });
     const here = ui.view === "read" ? ui.back : ui.view;
     bar.hidden = ui.view === "setup" || ui.view === "login" || !!ui.cal;
-    const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Reading")]];
+    const tabs = [["home", t("홈", "Home")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
     tabs.push(["soon", t("그룹", "Group")], ["community", t("커뮤니티", "Community")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
@@ -535,11 +535,6 @@
 
   function weekRoadHTML(sun) {
     const week = weekDaysFor(sun || planWeekSunday());
-    const today = todayKey();
-    const focus = focusDay().day;
-    const names = S.lang === "en"
-      ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-      : ["주일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
     const videos = weekPreviewVideos(sun || planWeekSunday());
     return `<section class="week-road">
       <div class="row spread week-road-head">
@@ -549,7 +544,19 @@
         </div>
         <span class="week-nav"><button class="link" data-act="plan-week" data-d="-7" aria-label="${t("지난주", "Previous week")}">‹</button><button class="link" data-act="plan-week" data-d="7" aria-label="${t("다음주", "Next week")}">›</button></span>
       </div>
-      ${week.length ? `<div class="week-road-list">${week.map((d) => {
+      ${weeklyRows(week)}
+      ${videos.length ? `<div class="week-preview"><h4>${t("토요일 예습 영상", "Saturday preview")}</h4>${videos.map(videoLinkHTML).join("")}</div>` : ""}
+      ${!week.length && !videos.length ? `<p class="sub">${t("이 주는 통독 분량이나 예습 영상이 없습니다.", "No reading or preview video for this week.")}</p>` : ""}
+    </section>`;
+  }
+
+  function weeklyRows(week) {
+    const today = todayKey();
+    const focus = focusDay().day;
+    const names = S.lang === "en"
+      ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+      : ["주일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+    return week.length ? `<div class="week-road-list">${week.map((d) => {
         const [y, m, day] = d.date.split("-").map(Number);
         const wd = new Date(y, m - 1, day).getDay();
         const done = isRead(d.id);
@@ -561,9 +568,15 @@
           </button>
           <button class="week-road-check${done ? " on" : ""}" data-act="mark-read" data-id="${d.id}" aria-pressed="${done}" aria-label="${done ? t("읽음 취소", "Undo read") : t("읽음으로 표시", "Mark as read")}">${done ? "✓" : ""}</button>
         </div>`;
-      }).join("")}</div>` : ""}
-      ${videos.length ? `<div class="week-preview"><h4>${t("토요일 예습 영상", "Saturday preview")}</h4>${videos.map(videoLinkHTML).join("")}</div>` : ""}
-      ${!week.length && !videos.length ? `<p class="sub">${t("이 주는 통독 분량이나 예습 영상이 없습니다.", "No reading or preview video for this week.")}</p>` : ""}
+      }).join("")}</div>` : "";
+  }
+
+  function homeWeekHTML() {
+    const week = weekDaysFor(weekSunday(todayKey()));
+    const readings = week.length ? week : weekDaysFor(weekSunday(focusDay().day.date));
+    return `<section class="home-week">
+      <h3>${t("주간 읽기 분량", "This week’s readings")}</h3>
+      ${weeklyRows(readings)}
     </section>`;
   }
 
@@ -575,7 +588,7 @@
       <span class="sub">${t("마지막 분량", "Last reading")} · ${esc(passageLabel(d))} · ${md(d.date)}</span>
       <span class="sub">${t("완료 " + done + " / " + PLAN.days.length, "Done " + done + " of " + PLAN.days.length)}</span>
       <div class="row"><button class="btn primary" data-act="open" data-id="${d.id}">${t("다시 읽기", "Read again")} ›</button>
-      <button class="btn" data-act="nav" data-v="plan">${t("통독 보기", "See the reading plan")}</button></div></section>`;
+      </div></section>`;
     }
     const tag = f.kind === "today" ? t("오늘의 말씀", "Today’s Word")
       : f.kind === "catch" ? t("아직 읽지 않은 말씀", "Still unread")
@@ -624,17 +637,6 @@
   function referenceLabel({book, chapter}) {
     return t(BIB.kon[book] + " " + chapter + (book === 18 ? "편" : "장"), BIB.enn[book] + " " + chapter);
   }
-  function referencePicker(ref) {
-    return `<div class="row reference-picker">
-      <select aria-label="${t("성경 책", "Book")}" class="ref-book" ${posting ? "disabled" : ""}>
-        <option value="">${t("본문 선택 (선택 사항)", "Add a passage (optional)")}</option>
-        ${t(BIB.kon, BIB.enn).map((name,i) => `<option value="${i}" ${ref?.book === i ? "selected" : ""}>${esc(name)}</option>`).join("")}
-      </select>
-      ${ref ? `<select aria-label="${t("장", "Chapter")}" class="ref-chapter" ${posting ? "disabled" : ""}>
-        ${BIB.ko[ref.book].map((_,i) => `<option value="${i+1}" ${ref.chapter === i+1 ? "selected" : ""}>${i+1}${t(ref.book === 18 ? "편" : "장", "")}</option>`).join("")}
-      </select>` : ""}
-    </div>`;
-  }
   let editingPost = null;
   let feed = { posts: [] }, draft = "", audience = "private", posting = false, feedRequest = 0;
   function audienceLabel(value) {
@@ -652,7 +654,7 @@
       <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button></div>
       <section class="soon-card composer">
         <h3><label for="reflection">${t("오늘의 묵상은?", "What’s your reflection today?")}</label></h3>
-        ${referencePicker(draftRef)}
+        ${draftRef ? `<strong class="post-reference">${esc(referenceLabel(draftRef))}</strong>` : ""}
         <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(draft)}</textarea>
         <div class="row spread">${audienceSelect()}<button class="btn primary" data-act="publish" ${editingPost || posting ? "disabled" : ""}>${t("게시하기", "Post")}</button></div>
         <span class="sub">${t("전체 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
@@ -668,7 +670,7 @@
           <span class="sub">${new Date(p.at).toLocaleString(S.lang === "en" ? "en-US" : "ko-KR", {dateStyle:"medium", timeStyle:"short"})}</span></div>
         </div>
         ${editingPost?.id === p.id ? `
-          ${referencePicker(editingPost.reference)}
+          ${p.reference ? `<strong class="post-reference">${esc(referenceLabel(p.reference))}</strong>` : ""}
           <textarea id="post-text" aria-label="${t("묵상 수정", "Edit reflection")}" maxlength="2000" ${posting ? "disabled" : ""}>${esc(editingPost.text)}</textarea>
           ${audienceSelect(editingPost)}
           <div class="row">
@@ -692,6 +694,7 @@
   function checkFeedDay() {
     if (ui.view !== "community" || !feed.resetsAt || Date.now() < feed.resetsAt) return;
     editingPost = null;
+    if (!draft) draftRef = null;
     audience = "private";
     feed = { posts: [] };
     loadFeed();
@@ -741,7 +744,7 @@
       if (!res.ok) throw new Error();
       if (change.action === "edit") {
         const post = feed.posts.find(p => p.id === change.id);
-        if (post) Object.assign(post, { text: change.text, reference:change.reference, visibility: change.visibility, previousGroup: false });
+        if (post) Object.assign(post, { text: change.text, visibility: change.visibility, previousGroup: false });
       }
       if (change.action === "delete") feed.posts = feed.posts.filter(p => p.id !== change.id);
       editingPost = null;
@@ -754,16 +757,6 @@
     }
   }
   document.addEventListener("change", e => {
-    if (e.target.matches(".reference-picker select")) {
-      const picker = e.target.closest(".reference-picker");
-      const book = picker.querySelector(".ref-book").value;
-      const chapter = e.target.matches(".ref-book") ? 1 : Number(e.target.value);
-      const ref = book === "" ? null : { book: Number(book), chapter };
-      if (picker.closest(".composer")) draftRef = ref;
-      else editingPost.reference = ref;
-      picker.outerHTML = referencePicker(ref);
-      return;
-    }
     if (!e.target.matches(".audience")) return;
     const id = e.target.dataset.post, visibility = e.target.value;
     if (!id) { audience = visibility; return; }
@@ -831,6 +824,7 @@
     return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
     <div class="month-banner"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></div>
     ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
+    ${homeWeekHTML()}
     <blockquote class="verse-day"><p>${esc(verse)}</p><cite>${english ? "Isaiah 40:8 (ESV)" : "이사야 40:8"}</cite></blockquote>
     ${solasHTML()}`;
   }
@@ -1264,7 +1258,7 @@
     setTimeout(() => o.remove(), 3600);
   }
   function go(view) {
-    if (ui.view === "read" && view === "community" && !draft) draftRef = readingReference();
+    if (view === "community" && !draft) draftRef = ui.view === "read" ? readingReference() : null;
     if (ui.view === "community" && view === "community" && editingPost) return;
     if (ui.view === "community" && view !== "community") {
       editingPost = null;
@@ -1384,7 +1378,7 @@
       const { id, text, visibility, previousGroup } = editingPost;
       if (!text.trim()) return $("#post-text").focus();
       if (previousGroup) return toast(t("공개 범위를 선택해 주세요.", "Choose a new audience."));
-      changePost({ action:"edit", id, text:text.trim(), reference:editingPost.reference, visibility });
+      changePost({ action:"edit", id, text:text.trim(), visibility });
     },
     "post-delete"(el) {
       if (confirm(t("이 게시글을 삭제할까요?", "Delete this post?"))) changePost({action:"delete", id:el.dataset.id});
@@ -1555,7 +1549,9 @@
   });
   document.addEventListener("input", (e) => {
     if (e.target.id === "post-text" && editingPost) editingPost.text = e.target.value;
-    if (e.target.id === "reflection") draft = e.target.value;
+    if (e.target.id === "reflection") {
+      draft = e.target.value;
+    }
     if (e.target.id === "group-code" && !e.isComposing) {
       const field = e.target;
       const before = field.value.slice(0, field.selectionStart);
