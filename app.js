@@ -9,7 +9,6 @@
   ];
   const ZOOM = "https://washington.zoom.us/j/96571605031";
   const LEADERS = "https://docs.google.com/document/d/1VHkg-sal9hlBNkIoluUTAHiB_vPncPiIV1jXOjhgon4/edit?tab=t.0";
-  const INSTAGRAM = "https://www.instagram.com/nissi_him/";
   const LINKTREE = "https://linktr.ee/him2027";
   const RJ_VIDEOS = "https://www.wtskorea.org/contents/video";
   const VIDEOS = window.HIM_VIDEOS || { all: [], weeks: {} };
@@ -37,6 +36,12 @@
   const saveS = () => { try { localStorage.setItem(SK, JSON.stringify(S)); } catch (e) {} queueSync(); };
   const saveM = () => { try { localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {} queueSync(); };
   const Auth = window.HIMAuth || { user: null, configured: false, init: async () => null, login: () => false, logout: async () => {}, loadProgress: async () => null, saveProgress: async () => false, loadGroup: async () => [] };
+  let marks = {};
+  const markKey = () => "him-verse-marks:" + Auth.user.id;
+  function cacheMarks() {
+    try { localStorage.setItem(markKey(), JSON.stringify(marks)); }
+    catch { toast(t("이 기기에 저장하지 못했습니다.", "Could not save on this device.")); }
+  }
   let roster = null, groupBusy = false;
   let syncTimer = 0;
   function queueSync() {
@@ -46,7 +51,7 @@
   }
   async function syncProgress() {
     if (!Auth.user) return;
-    await Auth.saveProgress({ settings: S, meta: M, streak: streak() });
+    await Auth.saveProgress({ settings: S, meta: M, marks, streak: streak() });
   }
   function mergeMeta(local, remote) {
     const a = local || {}, b = remote || {};
@@ -63,6 +68,10 @@
   async function pullProgress() {
     const remote = await Auth.loadProgress();
     if (!remote) return;
+    for (const [key, mark] of Object.entries(remote.marks || {})) {
+      if (!marks[key] || mark.at >= marks[key].at) marks[key] = mark;
+    }
+    cacheMarks();
     if (remote.meta) M = mergeMeta(M, remote.meta);
     if (remote.settings) {
       if (!S.name && remote.settings.name) S.name = remote.settings.name;
@@ -366,6 +375,7 @@
 
   function render() {
     stopEsvAudio();
+    if (ui.view !== "read") ui.targetVerse = null;
     if (say && (S.program === "esv" || ui.view !== "read" || ui.id !== say.id)) sayStop();
     if (ccm.on && ui.view !== "read") ccmStop();
     document.documentElement.lang = S.lang === "en" ? "en" : "ko";
@@ -414,7 +424,6 @@
   const progOpts = (act, curv) => `<div class="opts">${PROGRAMS.map((x) => `<button class="opt" data-act="${act}" data-v="${x.id}" aria-pressed="${curv === x.id}"><span>${esc(x.name)}</span>${curv === x.id ? "<b>✓</b>" : ""}</button>`).join("")}</div>`;
   const mark = () => `<img class="mark" src="lamb.png" alt="">`;
   const ICO = {
-    instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="igGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f58529"/><stop offset=".45" stop-color="#dd2a7b"/><stop offset="1" stop-color="#8134af"/></linearGradient></defs><rect x="1.5" y="1.5" width="21" height="21" rx="6.2" fill="url(#igGrad)"/><rect x="6.1" y="6.1" width="11.8" height="11.8" rx="3.6" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="16.7" cy="7.3" r="1.05" fill="#fff"/></svg>',
     linktree: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#43e660"/><path fill="#1a1a1a" d="M12 3.6 14.3 7H13v2.1h3.1l1.7-2.7 1.4.9-2.3 3.7H13.2V13h3.7v1.8h-3.7V20h-2.4v-5.2H7.1V13h3.7v-2H7.1L4.8 7.3l1.4-.9 1.7 2.7H11V7H9.7L12 3.6z"/></svg>',
     kakao: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#FEE500"/><path fill="#3C1E1E" d="M12 5.1c-3.8 0-6.9 2.45-6.9 5.47 0 1.9 1.22 3.57 3.08 4.55l-.78 2.86c-.07.25.2.45.42.31l3.28-2.16c.29.04.59.06.9.06 3.8 0 6.9-2.45 6.9-5.47S15.8 5.1 12 5.1z"/></svg>',
     zoom: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#2D8CFF"/><path fill="#fff" d="M6.2 8.4h7.1c.7 0 1.2.5 1.2 1.2v4.8c0 .7-.5 1.2-1.2 1.2H6.2c-.7 0-1.2-.5-1.2-1.2V9.6c0-.7.5-1.2 1.2-1.2zm9.3 1.5 3.1-1.8c.4-.2.9.1.9.6v6.6c0 .5-.5.8-.9.6l-3.1-1.8V9.9z"/></svg>',
@@ -461,7 +470,6 @@
     return `<h2>${t("안내", "Info")}</h2>
     ${leaderNotice()}
     <section class="info-block"><h3>${t("링크", "Links")}</h3>
-      ${link(INSTAGRAM, ICO.instagram, "Instagram", "@nissi_him")}
       ${link(LINKTREE, ICO.linktree, "Linktree", "linktr.ee/him2027")}
       ${link(KAKAO, ICO.kakao, t("카카오톡", "KakaoTalk"), t("오픈채팅 · 비밀번호 " + KAKAO_PW, "Open chat · password " + KAKAO_PW))}
       ${link(ZOOM, ICO.zoom, t("줌", "Zoom"), t("월–수 오후 10시", "Mon–Wed 10PM"))}
@@ -583,9 +591,9 @@
         <button class="btn primary" data-act="group-join">${t("참여하기", "Join")}</button>
       </section>
       <section class="soon-card">
-        <h3>${t("새 순 만들기", "Create a group")}</h3>
-        <input id="group-name" maxlength="40" aria-label="${t("순 이름", "Group name")}" placeholder="${t("순 이름 (예: 사랑순)", "Group name")}">
-        <button class="btn" data-act="group-create">${t("순 만들기", "Create group")}</button>
+        <h3>${t("새 그룹 만들기", "Create a group")}</h3>
+        <input id="group-name" maxlength="40" aria-label="${t("그룹 이름", "Group name")}" placeholder="${t("그룹 이름 (예: 사랑순)", "Group name")}">
+        <button class="btn" data-act="group-create">${t("그룹 만들기", "Create group")}</button>
       </section>`;
     const { name, code } = roster.group;
     return `<h2 style="overflow-wrap:anywhere">${esc(name)}</h2>
@@ -675,7 +683,7 @@
       <div class="row spread cal-nav"><button class="link" data-act="plan-month" data-m="${prev}">‹ ${esc(monthName(prev))}</button><b>${esc(monthName(month))}</b><button class="link" data-act="plan-month" data-m="${next}">${esc(monthName(next))} ›</button></div>
       <div class="cal-scroll"><button class="cal-card" data-act="cal-open" data-m="${month}"><img src="${calSrc(month)}" alt="${esc(monthName(month))} 2027 ${t("달력", "calendar")}"></button></div>
       <p class="sub center">${t("달력을 누르면 크게 볼 수 있습니다. 작은 화면에서는 밀어서 날짜를 볼 수 있습니다.", "Tap the calendar to open it larger. On a small screen, drag to read the dates.")}</p>` : "";
-    return `<h2>2027 HIM</h2>
+    return `<div class="row spread"><h2>2027 HIM</h2>${savedButton()}</div>
     <span class="sub">${t("일요일은 순에서 함께 읽고 나눕니다. 월요일–수요일에 함께 읽고, 줌은 월요일–수요일 오후 10시입니다. 토요일은 예습 영상입니다.", "Sunday is for reading and sharing in the small group. Read together Monday through Wednesday, with Zoom Monday through Wednesday at 10PM. Saturday is the preview video.")} · ${md(PLAN.days[0].date)} – ${md(PLAN.days[PLAN.days.length - 1].date)}</span>
     ${zoomBtn()}
     <div class="road-prog"><span class="bar"><i style="width:${done / PLAN.days.length * 100}%"></i></span><span class="sub">${t("완료 " + done + " / " + PLAN.days.length, "Done " + done + " of " + PLAN.days.length)}</span></div>
@@ -751,7 +759,7 @@
       const [intro, ...parts] = text.split(/\[(\d+)\]/);
       const rows = [];
       for (let i = 0; i < parts.length; i += 2) {
-        rows.push(`<li class="verse"><span class="n">${parts[i]}</span><div>${esc(parts[i + 1].trim())}</div></li>`);
+        rows.push(`<li class="verse"><span class="n">${parts[i]}</span>${verseButton(section.dataset.book, section.dataset.chapter, parts[i], parts[i + 1].trim())}</li>`);
       }
       body.innerHTML = `${intro.trim() ? `<p>${esc(intro.trim())}</p>` : ""}
         <ol class="verses">${rows.join("")}</ol><p class="sub">(${esc(section.dataset.ref)}, ESV)</p>`;
@@ -766,6 +774,7 @@
     if (next < 0 || next >= chaptersFor(day).length) return;
     sayStop();
     stopEsvAudio();
+    ui.targetVerse = null;
     ui.chapter = next;
     const page = $(".chapter-page");
     page.innerHTML = chapterHTML(day);
@@ -777,15 +786,21 @@
   function bindReader(root, day) {
     const esv = root.querySelector(".esv-chapter");
     if (esv) {
-      loadEsvChapter(esv);
+      loadEsvChapter(esv).then(() => revealVerse(esv));
       const player = esv.querySelector("audio");
-      player.onplay = player.onpause = player.onended = ccmDuck;
+      const listen = $(".chapter-page [data-act=say-all]");
+      player.onplay = player.onpause = player.onended = () => {
+        listen.textContent = sayAllLabel(!player.paused && !player.ended && !player.error);
+        ccmDuck();
+      };
       player.onerror = () => {
         if (!player.hasAttribute("src")) return;
+        listen.textContent = sayAllLabel(false);
         esv.querySelector(".audio-error").hidden = false;
         ccmDuck();
       };
     }
+    if (!esv) revealVerse(root);
     const page = $(".chapter-page");
     if (!page || chaptersFor(day).length < 2) return;
     let start;
@@ -801,6 +816,89 @@
       start = null;
       if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 2) turnChapter(dx < 0 ? 1 : -1);
     };
+  }
+
+  const colors = {
+    yellow: ["노랑", "Yellow"], green: ["초록", "Green"], blue: ["파랑", "Blue"],
+    pink: ["분홍", "Pink"], purple: ["보라", "Purple"]
+  };
+  const bookmarkIcon = '<svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18"><path fill="currentColor" d="M2 1h12v16l-6-4-6 4z"/></svg>';
+  const savedButton = () => `<button class="link saved-btn" data-act="saved">${bookmarkIcon}${t("저장한 말씀", "Saved verses")}</button>`;
+  function verseRef(key) {
+    const [book, chapter, n] = key.split(":");
+    return (S.program === "esv" ? BIB.enn : BIB.kon)[book] + " " + chapter + ":" + n;
+  }
+  function verseButton(book, chapter, n, text) {
+    const key = [book, chapter, n].join(":");
+    const mark = marks[key] || {};
+    return `<button class="verse-text" data-act="annotate" data-key="${key}" data-color="${esc(mark.color || "")}" aria-haspopup="dialog">
+      ${mark.bookmark ? bookmarkIcon : ""}<span>${esc(text)}</span></button>`;
+  }
+  const panel = $("#verse-panel");
+  function showPanel(title, content) {
+    panel.innerHTML = `<div class="row spread"><h3 id="panel-title">${esc(title)}</h3>
+      <button class="link" data-act="close-panel">${t("닫기", "Close")}</button></div>${content}`;
+    if (!panel.open) panel.showModal();
+  }
+  function editVerse(key) {
+    const mark = marks[key] || {};
+    panel.dataset.key = key;
+    showPanel(verseRef(key), `<div class="swatches">${Object.entries(colors).map(([color, label]) =>
+      `<button data-act="highlight" data-color="${color}" aria-label="${t(...label)}" aria-pressed="${mark.color === color}">${mark.color === color ? "✓" : ""}</button>`).join("")}</div>
+      <button class="btn" data-act="highlight" data-color="" ${mark.color ? "" : "disabled"}>${t("형광펜 지우기", "Clear highlight")}</button>
+      <button class="btn bookmark-toggle" data-act="bookmark" aria-pressed="${!!mark.bookmark}">${bookmarkIcon}
+      ${mark.bookmark ? t("북마크 해제", "Remove bookmark") : t("북마크 추가", "Add bookmark")}</button>`);
+  }
+  function updateMark(change) {
+    const key = panel.dataset.key;
+    const old = marks[key] || {};
+    // Keep cleared entries so an older device cannot restore a removed mark.
+    marks[key] = { ...old, ...change, at: Math.max(Date.now(), (old.at || 0) + 1) };
+    cacheMarks();
+    queueSync();
+    const button = document.querySelector(`.verse-text[data-key="${key}"]`);
+    if (button) {
+      button.dataset.color = marks[key].color || "";
+      button.querySelector("svg")?.remove();
+      if (marks[key].bookmark) button.insertAdjacentHTML("afterbegin", bookmarkIcon);
+    }
+    panel.close();
+  }
+  function savedVerses() {
+    const entries = Object.entries(marks).filter(([, m]) => m.color || m.bookmark)
+      .sort((a, b) => b[1].at - a[1].at);
+    showPanel(t("저장한 말씀", "Saved verses"), entries.length ? entries.map(([key, m]) =>
+      `<button class="saved-item" data-act="jump-verse" data-key="${esc(key)}">
+        <span data-color="${esc(m.color || "")}">${esc(verseRef(key))}</span>${m.bookmark ? bookmarkIcon : ""} ›</button>`).join("")
+      : `<p>${t("아직 저장한 구절이 없습니다.", "No saved verses yet.")}</p>`);
+  }
+  function revealVerse(root) {
+    if (!ui.targetVerse || !root.isConnected) return;
+    const button = root.querySelector(`.verse-text[data-key="${ui.targetVerse}"]`);
+    if (!button) return;
+    ui.targetVerse = null;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "center" });
+  }
+  function jumpVerse(key) {
+    const [book, chapter] = key.split(":").map(Number);
+    const matches = p => !p.missing && p.book === book && p.start <= chapter && chapter <= p.end;
+    const day = PLAN.days.find(d => d.id === ui.id && d.passages.some(matches)) ||
+      PLAN.days.find(d => d.passages.some(matches));
+    if (!day) return;
+    const draft = $("#note")?.value;
+    if (draft !== undefined && day.id !== ui.id && draft !== (M.notes[ui.id]?.text || "") &&
+        !confirm(t("저장하지 않은 묵상을 버리고 이동할까요?", "Discard your unsaved reflection and open this verse?"))) return;
+    panel.close();
+    sayStop();
+    if (ui.view !== "read") ui.back = ui.view;
+    const sameDay = ui.id === day.id;
+    ui.id = day.id;
+    ui.view = "read";
+    ui.chapter = chaptersFor(day).findIndex(matches);
+    ui.targetVerse = key;
+    render();
+    if (sameDay && draft !== undefined) $("#note").value = draft;
   }
 
   function chapterHTML(d) {
@@ -819,11 +917,11 @@
     const verses = chapterVerses(d);
     const body = verses.map((v, i) => {
       const on = say && say.id === d.id && say.k === i;
-      return `<li class="verse${on ? " speaking" : ""}" data-i="${i}">${hasTTS ? numBtn(v, i) : `<span class="n">${v.n}</span>`}<div>${esc(v.text)}</div></li>`;
+      return `<li class="verse${on ? " speaking" : ""}" data-i="${i}">${hasTTS ? numBtn(v, i) : `<span class="n">${v.n}</span>`}${verseButton(book, start, v.n, v.text)}</li>`;
     }).join("");
     return `<h3 aria-live="polite">${esc(ref)}</h3>${controls}
-      ${hasTTS && verses.length ? `<button class="link" data-act="say-all">${sayAllLabel()}</button>` : ""}
-      ${english ? `<section class="esv-chapter" data-ref="${esc(ref)}"><audio class="esv-audio" controls preload="none" controlslist="nodownload" aria-label="${esc(ref)} ESV" src="/api/esv?audio=1&amp;q=${encodeURIComponent(ref)}"></audio>
+      ${english || (hasTTS && verses.length) ? `<button class="link" data-act="say-all">${sayAllLabel()}</button>` : ""}
+      ${english ? `<section class="esv-chapter" data-book="${book}" data-chapter="${start}" data-ref="${esc(ref)}"><audio class="esv-audio" hidden preload="none" aria-label="${esc(ref)} ESV" src="/api/esv?audio=1&amp;q=${encodeURIComponent(ref)}"></audio>
         <span class="sub audio-error" role="status" hidden>${t("ESV 오디오를 불러오지 못했습니다.", "ESV audio unavailable.")}</span>
         <div class="esv-text"></div></section>`
         : `<ol class="verses">${body}</ol>`}
@@ -835,12 +933,13 @@
     const missing = d.passages.filter((p) => p.missing);
     const idx = PLAN.days.indexOf(d);
     const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
-    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("순", "Group") : t("홈", "Home")}</button>${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("순", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
     <button class="btn ccm${ccm.on ? " on" : ""}" data-act="ccm">${ccmBtnHTML()}</button>
     ${missing.length ? `<p class="tip">${t("계획표에는 " + missing.map((p) => p.ko).join(", ") + "로 적혀 있지만, 레위기는 27장까지입니다. 이 범위의 본문은 없습니다.", "The plan lists " + missing.map((p) => p.en).join(", ") + ", but Leviticus ends at chapter 27. There is no text for that range.")}</p>` : ""}
+    <span class="sub center">${t("구절을 눌러 형광펜이나 북마크를 추가하세요.", "Tap a verse to highlight or bookmark it.")}</span>
     <section class="chapter-page" tabindex="-1">${chapterHTML(d)}</section>
     <section class="reflect">
       <label>${t("마음에 남은 한 줄", "One line that stayed with you")}
@@ -870,7 +969,7 @@
   const RATE = { s: 0.85, m: 1, l: 1.2 };
   const SPK = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4.5h2l3-2.5v8L3 7.5H1z" fill="currentColor"/><path d="M8 4a2.5 2.5 0 010 4M9.5 2.5a5 5 0 010 7" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>';
   let say = null;
-  const sayAllLabel = () => (say && say.id === ui.id ? t("■ 멈추기", "■ Stop") : t("▶ 이 장 듣기", "▶ Listen to chapter"));
+  const sayAllLabel = (playing = say && say.id === ui.id) => (playing ? t("■ 멈추기", "■ Stop") : t("▶ 이 장 듣기", "▶ Listen to chapter"));
   const numBtn = (v, i) => {
     const on = say && say.id === ui.id && say.k === i;
     return `<button class="n nb${on ? " on" : ""}" data-act="say-from" data-i="${i}" data-n="${v.n}" aria-label="${t("여기서부터 듣기", "Listen from here")}">${on ? SPK : v.n}</button>`;
@@ -1014,12 +1113,18 @@
   }
 
   const acts = {
-    "esv-retry"(el) { loadEsvChapter(el.closest(".esv-chapter")); },
+    annotate(el) { editVerse(el.dataset.key); },
+    highlight(el) { updateMark({ color: el.dataset.color }); },
+    bookmark() { updateMark({ bookmark: !marks[panel.dataset.key]?.bookmark }); },
+    saved: savedVerses,
+    "close-panel"() { panel.close(); },
+    "jump-verse"(el) { jumpVerse(el.dataset.key); },
+    "esv-retry"(el) { const section = el.closest(".esv-chapter"); loadEsvChapter(section).then(() => revealVerse(section)); },
     chapter(el) { turnChapter(Number(el.dataset.step)); },
     "group-refresh"() { refreshGroup(); },
     "group-create"() {
       const name = $("#group-name").value.trim();
-      if (!name) return toast(t("순 이름을 입력해 주세요.", "Enter a group name."));
+      if (!name) return toast(t("그룹 이름을 입력해 주세요.", "Enter a group name."));
       refreshGroup({ action: "create", name });
     },
     "group-join"() {
@@ -1043,7 +1148,10 @@
       if (!Auth.login()) toast(t("카카오 로그인을 아직 연결하지 못했습니다.", "Kakao login is not connected yet."));
     },
     async "kakao-logout"() {
+      clearTimeout(syncTimer);
+      await syncProgress().catch(() => {});
       await Auth.logout();
+      marks = {};
       roster = null;
       render();
       toast(t("로그아웃했습니다.", "Logged out."));
@@ -1143,7 +1251,22 @@
       render();
       toast(M.read[id] ? t("읽음으로 표시했습니다.", "Marked as read.") : t("읽음 표시를 취소했습니다.", "Read mark cleared."));
     },
-    "say-all"() {
+    async "say-all"() {
+      const player = $(".esv-audio");
+      if (player) {
+        if (!player.paused) {
+          player.pause();
+          player.currentTime = 0;
+          return;
+        }
+        const error = $(".audio-error");
+        error.hidden = true;
+        if (player.error) player.load();
+        player.playbackRate = RATE[S.rate] || 1;
+        try { await player.play(); }
+        catch (e) { if (e.name !== "AbortError") error.hidden = false; }
+        return;
+      }
       const d = dayById(ui.id);
       if (say && say.id === d.id) return sayStop();
       sayStart(d, chapterVerses(d).map((_, i) => i));
@@ -1190,6 +1313,7 @@
     const login = new URLSearchParams(location.search).get("login");
     if (Auth.user) {
       if (Auth.user.name) S.name = Auth.user.name;
+      marks = readJSON(markKey(), {});
       await pullProgress();
     }
     if (Auth.user) ui.view = S.onboarded && S.program ? "home" : "setup";

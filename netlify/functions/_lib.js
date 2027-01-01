@@ -144,3 +144,15 @@ export function cleanSettings(settings) {
   const program = src.program === "web" || src.program === "esv" ? "esv" : src.program === "krv" ? "krv" : null;
   return { lang, program, size, rate, name: String(src.name || "").slice(0, 30) };
 }
+
+// Keep only verse coordinates and state. An empty mark records a removal.
+export function mergeMarks(previous, incoming) {
+  const marks = { ...previous };
+  for (const [key, entry] of Object.entries(incoming || {})) {
+    if (!/^(?:[0-9]|[1-5]\d|6[0-5]):[1-9]\d{0,2}:[1-9]\d{0,2}$/.test(key)) continue;
+    if (!Number.isSafeInteger(entry?.at) || entry.at <= (marks[key]?.at || 0)) continue;
+    const color = ["yellow", "green", "blue", "pink", "purple"].includes(entry.color) ? entry.color : "";
+    marks[key] = { color, bookmark: entry.bookmark === true, at: entry.at };
+  }
+  return marks;
+}

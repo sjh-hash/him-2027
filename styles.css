@@ -291,7 +291,6 @@ body.cal-open{overflow:hidden}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.5);opacity:0}}
 @keyframes fade{to{opacity:0}}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}.cheer{animation:none}}
-.esv-audio{display:block;width:100%;min-width:0;margin-bottom:18px}
 .esv-chapter,.esv-text{min-width:0}
 
 .solas{padding:16px 18px 4px;background:var(--surface);border:1px solid var(--line);border-radius:16px}
@@ -315,3 +314,25 @@ body.cal-open{overflow:hidden}
 /* Frame the illustrated header of each 2670 × 1921 calendar above its date grid. */
 .month-banner{position:relative;overflow:hidden;aspect-ratio:2240/430;border-radius:14px;background:#fcf2e6}
 .month-banner img{position:absolute;width:119.2%;max-width:none;height:auto;left:-9.6%;top:-37%}
+
+[data-color="yellow"]{--highlight:#ffeb91}
+[data-color="green"]{--highlight:#adeda8}
+[data-color="blue"]{--highlight:#abd9ff}
+[data-color="pink"]{--highlight:#ffc3d7}
+[data-color="purple"]{--highlight:#dcc7ff}
+.verse-text{min-width:0;text-align:left;user-select:text;overflow-wrap:anywhere}
+.verse-text span,.saved-item span{background:var(--highlight,transparent);border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.verse-text svg{vertical-align:middle;margin-right:5px;color:var(--accent)}
+.saved-btn,.bookmark-toggle,.saved-item{display:flex;align-items:center;gap:6px}
+.saved-btn{min-height:44px;font-size:14px}
+#verse-panel{width:min(360px,94vw);max-height:75dvh;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);padding:18px;overscroll-behavior:contain}
+#verse-panel::backdrop{background:#092c3266}
+#verse-panel h3{margin:0}
+#verse-panel .btn{width:100%;margin-top:10px}
+#verse-panel button:disabled{opacity:.5}
+.bookmark-toggle[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.swatches{display:flex;justify-content:space-between;margin:20px 0 6px}
+.swatches button{width:42px;height:42px;border-radius:50%;background:var(--highlight);font-weight:700;font-size:20px}
+.swatches button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
+.saved-item{width:100%;padding:12px 0;border-bottom:1px solid var(--line);color:var(--accent)}
+.saved-item span{margin-right:auto;padding:2px 6px;color:var(--ink)}

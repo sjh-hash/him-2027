@@ -1,4 +1,4 @@
-import { cleanMeta, cleanSettings, json, progressStore, readSession } from "./_lib.js";
+import { mergeMarks, cleanMeta, cleanSettings, json, progressStore, readSession } from "./_lib.js";
 
 export default async (req) => {
   const user = readSession(req);
@@ -20,7 +20,9 @@ export default async (req) => {
   const streak = Math.max(0, Math.min(400, +body.streak || 0));
   const name = (user.name || settings.name || "HIM").slice(0, 30);
   const photo = user.photo || "";
-  const saved = { settings: { ...settings, name }, meta, streak, photo, updatedAt: Date.now() };
+  const previous = await store.get(key, { type: "json" });
+  const marks = mergeMarks(previous?.marks, body.marks);
+  const saved = { marks, settings: { ...settings, name }, meta, streak, photo, updatedAt: Date.now() };
   await store.setJSON(key, saved);
 
   return json({ ok: true, saved });
