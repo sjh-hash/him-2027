@@ -5,7 +5,7 @@
   const BIB = window.BIB;
   const PROGRAMS = [
     { id: "krv", name: "개역한글", short: "개역", lang: "ko" },
-    { id: "web", name: "World English Bible", short: "WEB", lang: "en" }
+    { id: "esv", name: "English Standard Version", short: "ESV", lang: "en" }
   ];
   const ZOOM = "https://washington.zoom.us/j/96571605031";
   const LEADERS = "https://docs.google.com/document/d/1VHkg-sal9hlBNkIoluUTAHiB_vPncPiIV1jXOjhgon4/edit?tab=t.0";
@@ -28,6 +28,7 @@
     catch (e) { return Object.assign({}, d); }
   };
   const S = readJSON(SK, { lang: null, program: null, onboarded: false, size: "m", rate: "m", name: "" });
+  if (S.program === "web") S.program = "esv";
   let M = readJSON(MK, { days: [], read: {}, notes: {} });
   if (!Array.isArray(M.days)) M.days = [];
   if (!M.read) M.read = {};
@@ -66,7 +67,7 @@
     if (remote.settings) {
       if (!S.name && remote.settings.name) S.name = remote.settings.name;
       if (!S.lang && remote.settings.lang) S.lang = remote.settings.lang;
-      if (!S.program && remote.settings.program) S.program = remote.settings.program;
+      if (!S.program && remote.settings.program) S.program = remote.settings.program === "web" ? "esv" : remote.settings.program;
     }
     if (Auth.user && Auth.user.name) S.name = Auth.user.name;
     try { localStorage.setItem(SK, JSON.stringify(S)); localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {}
@@ -212,6 +213,7 @@
     const loc = S.lang === "en" ? "en-US" : "ko-KR";
     const v = verses.toLocaleString(loc);
     const d = days.toLocaleString(loc);
+    if (days && S.program === "esv") return t(d + "일 동안 읽었습니다.", "You have read for " + d + " days.");
     return days
       ? t(v + "절을 " + d + "일 동안 읽었습니다.", "You have read " + v + " verses over " + d + " days.")
       : t("분량을 읽으면 여기에 기록이 쌓입니다.", "Your reading will show up here.");
@@ -310,12 +312,12 @@
   }
 
   function versesFor(day) {
-    const lang = S.program === "web" ? "en" : "ko";
-    const names = lang === "en" ? BIB.enn : BIB.kon;
+    if (S.program === "esv") return [];
+    const names = BIB.kon;
     const out = [];
     day.passages.forEach((p) => {
       if (p.missing) return;
-      const book = BIB[lang][p.book];
+      const book = BIB.ko[p.book];
       for (let c = p.start; c <= p.end; c++) {
         const verses = book[c - 1] || [];
         verses.forEach((text, i) => {
@@ -343,7 +345,7 @@
   };
 
   function render() {
-    if (say && (ui.view !== "read" || ui.id !== say.id)) sayStop();
+    if (say && (S.program === "esv" || ui.view !== "read" || ui.id !== say.id)) sayStop();
     if (ccm.on && ui.view !== "read") ccmStop();
     document.documentElement.lang = S.lang === "en" ? "en" : "ko";
     document.documentElement.dataset.size = S.size;
@@ -357,6 +359,7 @@
       const d = dayById(ui.id);
       if (!d) { ui.view = "home"; return render(); }
       v.innerHTML = readHTML(d);
+      if (S.program === "esv") bindEsvChapters(v);
     } else {
       if (ui.view === "login") ui.view = S.onboarded && S.program ? "home" : "setup";
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
@@ -404,14 +407,13 @@
     return `<section class="video-all"><h3>${t("리딩지저스 영상", "Reading Jesus videos")}</h3><p class="sub">${t("공식 예습 영상입니다. 누르면 영상이 열립니다.", "These are the official preview videos. Tap one to open it.")}</p>${rows}</section>`;
   }
   const themeVerse = (th) => {
-    const lang = S.program === "web" ? "en" : "ko";
-    return ((((BIB[lang] || [])[th.book] || [])[th.chapter - 1] || [])[th.verse - 1]) || "";
+    return ((((BIB.ko || [])[th.book] || [])[th.chapter - 1] || [])[th.verse - 1]) || "";
   };
   const themeHTML = (month) => {
     const th = THEMES[month - 1];
     if (!th) return "";
     const ref = S.lang === "en" ? th.en : th.ko;
-    return `<section class="month-theme"><span class="sub">${esc(monthName(month))} · ${t("이 달의 말씀", "This month’s word")}</span><b>${esc(th.motto)}</b><p>${esc(themeVerse(th))}</p><cite>${esc(ref)}</cite></section>`;
+    return `<section class="month-theme"><span class="sub">${esc(monthName(month))} · ${t("이 달의 말씀", "This month’s word")}</span><b>${esc(th.motto)}</b><p>${S.program === "esv" ? esvLink(th.en) : esc(themeVerse(th))}</p><cite>${esc(ref)}</cite></section>`;
   };
   const zoomBtn = () => `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${t("오늘 밤 10시 Zoom", "Zoom tonight at 10")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
   const sundaySoonBtn = () => new Date().getDay() === 0
@@ -502,10 +504,6 @@
     <button class="focus-item" data-act="open" data-id="${d.id}"><span><b class="focus-title">${esc(passageLabel(d))}</b><span class="sub">${esc(eraName(d.era))}</span></span><span class="go">${t("시작", "Start")} &gt;</span></button></section>`;
   }
 
-  function weekTalks() {
-    const sun = weekSunday(focusDay().day.date);
-    return (window.HIM_TALKS && window.HIM_TALKS[sun]) || [];
-  }
   function journalHTML() {
     const d = focusDay().day;
     const todayNote = M.notes[d.id] || { text: "" };
@@ -535,13 +533,8 @@
   }
 
   function soonHTML() {
-    const talks = weekTalks();
     return `<h2>${t("2027 순", "2027 Small group")}</h2>
     <p class="sub">${t("이번 주 함께 읽고 나눕니다.", "Read together this week and talk.")}</p>
-    <section class="soon-card">
-      <h3>${t("이번 주 나눔", "This week’s conversation")}</h3>
-      ${talks.length ? `<ol class="talks">${talks.map((q) => `<li>${esc(S.lang === "en" ? q.en : q.ko)}</li>`).join("")}</ol>` : `<p class="sub">${t("이번 주 나눔 질문을 준비 중입니다.", "This week’s questions are coming soon.")}</p>`}
-    </section>
     ${streakBoardHTML()}`;
   }
 
@@ -610,7 +603,7 @@
 
   function settingsHTML() {
     const sampleDay = PLAN.days[0];
-    const sample = (versesFor(sampleDay)[0] || { text: "" }).text;
+    const sample = S.program === "esv" ? "2027 HIM · English Standard Version" : (versesFor(sampleDay)[0] || { text: "" }).text;
     return `<h2>${t("설정", "Settings")}</h2>
     <section class="set"><h3>${t("프로필", "Profile")}</h3>
       <div class="profile">${avatarHTML((Auth.user && Auth.user.name) || S.name, Auth.user && Auth.user.photo, "lg")}<b>${esc((Auth.user && Auth.user.name) || S.name || "")}</b></div>
@@ -626,6 +619,50 @@
     <section class="set"><span id="reset" class="row"><button class="btn danger" data-act="reset-ask">${t("진행 기록 초기화", "Reset progress")}</button></span></section>
     <p class="sub center">HIM · 2027 · ${t("카카오 계정에 저장됩니다", "Saved to your Kakao account")}</p>
     <p class="sub center">${t("성경 본문: 개역한글 · World English Bible (퍼블릭 도메인)", "Scripture: Korean Revised Version (Hangul) · World English Bible (public domain)")}</p>`;
+  }
+
+  function esvLink(ref) {
+    return `<a class="link" href="https://www.esv.org/${encodeURIComponent(ref)}/" target="_blank" rel="noopener noreferrer">${esc(ref)} · ESV.org ↗</a>`;
+  }
+
+  function esvChapters(day) {
+    const chapters = [];
+    for (const p of day.passages) {
+      if (p.missing) continue;
+      for (let c = p.start; c <= p.end; c++) {
+        const ref = BIB.enn[p.book] + (BIB.ko[p.book].length === 1 ? "" : " " + c);
+        chapters.push(`<details class="esv-chapter" data-ref="${esc(ref)}">
+          <summary>${esc(ref)} · ESV</summary>
+          <div aria-live="polite"></div>${esvLink(ref)}
+        </details>`);
+      }
+    }
+    return chapters.join("");
+  }
+
+  function bindEsvChapters(root) {
+    const chapters = root.querySelectorAll(".esv-chapter");
+    chapters.forEach((chapter) => {
+      const body = chapter.querySelector("div");
+      chapter.ontoggle = async () => {
+        if (!chapter.open || body.dataset.loaded || body.dataset.loading) return;
+        body.dataset.loading = "1";
+        body.textContent = t("불러오는 중…", "Loading…");
+        try {
+          const response = await fetch("/api/esv?q=" + encodeURIComponent(chapter.dataset.ref), { cache: "no-store" });
+          if (!response.ok) throw new Error();
+          const { text } = await response.json();
+          if (!text) throw new Error();
+          body.textContent = text;
+          body.dataset.loaded = "1";
+        } catch {
+          body.textContent = t("아래 링크에서 ESV 본문을 읽어 주세요.", "Open this chapter on ESV.org using the link below.");
+        } finally {
+          delete body.dataset.loading;
+        }
+      };
+    });
+    if (chapters.length) chapters[0].open = true;
   }
 
   function readHTML(d) {
@@ -645,10 +682,10 @@
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
-    ${hasTTS ? `<div class="row"><button class="link" data-act="say-all">${sayAllLabel()}</button></div>` : ""}
+    ${hasTTS && verses.length ? `<div class="row"><button class="link" data-act="say-all">${sayAllLabel()}</button></div>` : ""}
     <button class="btn ccm${ccm.on ? " on" : ""}" data-act="ccm">${ccmBtnHTML()}</button>
     ${missing.length ? `<p class="tip">${t("계획표에는 " + missing.map((p) => p.ko).join(", ") + "로 적혀 있지만, 레위기는 27장까지입니다. 이 범위의 본문은 없습니다.", "The plan lists " + missing.map((p) => p.en).join(", ") + ", but Leviticus ends at chapter 27. There is no text for that range.")}</p>` : ""}
-    ${verses.length ? `<ol class="verses">${body}</ol>` : ""}
+    ${S.program === "esv" ? esvChapters(d) : verses.length ? `<ol class="verses">${body}</ol>` : ""}
     <section class="reflect">
       <label>${t("마음에 남은 한 줄", "One line that stayed with you")}
         <textarea id="note" maxlength="280" placeholder="${t("개인 묵상 적어 주세요", "Write your personal reflection")}">${esc(note.text || "")}</textarea>

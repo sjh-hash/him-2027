@@ -54,3 +54,8 @@
   for = "/api/*"
   [headers.values]
     Cache-Control = "no-store"
+
+[[redirects]]
+  from = "/api/esv"
+  to = "/.netlify/functions/esv"
+  status = 200

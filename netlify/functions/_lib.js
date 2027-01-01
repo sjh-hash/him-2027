@@ -141,6 +141,6 @@ export function cleanSettings(settings) {
   const size = ["s", "m", "l"].includes(src.size) ? src.size : "m";
   const rate = ["s", "m", "l"].includes(src.rate) ? src.rate : "m";
   const lang = src.lang === "en" ? "en" : src.lang === "ko" ? "ko" : null;
-  const program = src.program === "web" || src.program === "krv" ? src.program : null;
+  const program = src.program === "web" || src.program === "esv" ? "esv" : src.program === "krv" ? "krv" : null;
   return { lang, program, size, rate, name: String(src.name || "").slice(0, 30) };
 }
