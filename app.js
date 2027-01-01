@@ -149,13 +149,6 @@
     dt.setDate(dt.getDate() - dt.getDay());
     return dayKey(dt);
   }
-  function weekDays() {
-    const sun = weekSunday(focusDay().day.date);
-    const [y, m, d] = sun.split("-").map(Number);
-    const end = new Date(y, m - 1, d + 6);
-    const sat = dayKey(end);
-    return PLAN.days.filter((day) => day.date >= sun && day.date <= sat);
-  }
   const programName = (id) => (PROGRAMS.find((x) => x.id === id) || {}).name || "";
   const programShort = (id) => (PROGRAMS.find((x) => x.id === id) || {}).short || programName(id);
   const eraName = (id) => {
@@ -450,19 +443,6 @@
     <p class="sub center">${t("2027 HIM 플랜으로 시작합니다.", "You will start on the 2027 HIM plan.")}</p>`;
   }
 
-  function weekHTML() {
-    const week = weekDays();
-    const weekDone = week.filter((d) => isRead(d.id)).length;
-    const total = week.length || 1;
-    const pct = Math.round((weekDone / total) * 100);
-    return `<section class="week-card">
-      <div class="week-copy">
-        <span class="week-kicker">${t("이번주 말씀", "This week’s Word")}</span>
-        <span class="week-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
-      </div>
-      <img class="week-lamb" src="lamb.png" alt="">
-    </section>`;
-  }
 
   function weekDaysFor(sun) {
     const [y, m, d] = sun.split("-").map(Number);
@@ -570,7 +550,7 @@
     const verses = versesFor(f.day);
     const vd = verses.find((v) => v.text && v.text.length <= 90) || verses[0];
     return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
-    ${focusHTML()}${weekHTML()}${zoomBtn()}${sundaySoonBtn()}
+    ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
     ${vd ? `<blockquote class="verse-day"><p>${esc(vd.text)}</p><cite>${esc(vd.ref)}</cite></blockquote>` : ""}
     <button class="btn big" data-act="nav" data-v="plan">${t("전체 통독 보기", "See the full reading plan")}</button>`;
   }
