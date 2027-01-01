@@ -115,6 +115,7 @@
   const t = (ko, en) => (S.lang === "en" ? en : ko);
 
   let ui = {
+    chapter: 0,
     view: "login",
     id: null,
     back: "home",
@@ -345,7 +346,6 @@
             n: i + 1,
             chapter: c,
             book: p.book,
-            head: i === 0,
             ref: names[p.book] + " " + c,
             text
           });
@@ -379,7 +379,7 @@
       const d = dayById(ui.id);
       if (!d) { ui.view = "home"; return render(); }
       v.innerHTML = readHTML(d);
-      if (S.program === "esv") bindEsvChapters(v);
+      bindReader(v, d);
     } else {
       if (ui.view === "login") ui.view = S.onboarded && S.program ? "home" : "setup";
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
@@ -581,6 +581,25 @@
       <button class="link" data-act="group-leave">${t("순 나가기", "Leave group")}</button></div>`;
   }
 
+  function solasHTML() {
+    const meanings = {
+      "Solus Christus": t("오직 그리스도", "Christ alone"),
+      "Sola Scriptura": t("오직 성경", "Scripture alone"),
+      "Sola Fide": t("오직 믿음", "Faith alone"),
+      "Sola Gratia": t("오직 은혜", "Grace alone"),
+      "Soli Deo Gloria": t("오직 하나님께 영광", "Glory to God alone")
+    };
+    return `<section class="solas">
+      <h2>${t("다섯 가지 솔라", "The Five Solas")}</h2>
+      ${Object.entries(meanings).map(([motto, meaning]) => `<details>
+        <summary><b lang="la">${motto}</b><span>${meaning}</span></summary>
+        <ul>${THEMES.filter(th => th.motto === motto).map(th => `<li>${S.program === "esv"
+          ? esvLink(th.en)
+          : `<p>${esc(themeVerse(th))}</p><cite>${esc(th.ko)}</cite>`}</li>`).join("")}</ul>
+      </details>`).join("")}
+    </section>`;
+  }
+
   function homeHTML() {
     const english = S.program === "esv";
     const verse = english
@@ -589,7 +608,8 @@
     return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
     ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
     <blockquote class="verse-day"><p>${esc(verse)}</p><cite>${english ? "Isaiah 40:8 (ESV)" : "이사야 40:8"}</cite></blockquote>
-    <button class="btn big" data-act="nav" data-v="plan">${t("전체 통독 보기", "See the full reading plan")}</button>`;
+    <button class="btn big" data-act="nav" data-v="plan">${t("전체 통독 보기", "See the full reading plan")}</button>
+    ${solasHTML()}`;
   }
 
   function planListHTML() {
@@ -669,67 +689,103 @@
     return `<a class="link" href="https://www.esv.org/${encodeURIComponent(ref)}/" target="_blank" rel="noopener noreferrer">${esc(ref)} · ESV.org ↗</a>`;
   }
 
-  function esvChapters(day) {
+  function chaptersFor(day) {
     const chapters = [];
     for (const p of day.passages) {
       if (p.missing) continue;
       for (let c = p.start; c <= p.end; c++) {
-        const ref = BIB.enn[p.book] + (BIB.ko[p.book].length === 1 ? "" : " " + c);
-        chapters.push(`<details class="esv-chapter" data-ref="${esc(ref)}">
-          <summary>${esc(ref)} · ESV</summary>
-          <div aria-live="polite"></div>${esvLink(ref)}
-        </details>`);
+        chapters.push({ book: p.book, start: c, end: c });
       }
     }
-    return chapters.join("");
+    return chapters;
   }
 
-  function bindEsvChapters(root) {
-    const chapters = root.querySelectorAll(".esv-chapter");
-    chapters.forEach((chapter) => {
-      const body = chapter.querySelector("div");
-      chapter.ontoggle = async () => {
-        if (!chapter.open || body.dataset.loaded || body.dataset.loading) return;
-        body.dataset.loading = "1";
-        body.textContent = t("불러오는 중…", "Loading…");
-        try {
-          const response = await fetch("/api/esv?q=" + encodeURIComponent(chapter.dataset.ref), { cache: "no-store" });
-          if (!response.ok) throw new Error();
-          const { text } = await response.json();
-          if (!text) throw new Error();
-          body.textContent = text;
-          body.dataset.loaded = "1";
-        } catch {
-          body.textContent = t("아래 링크에서 ESV 본문을 읽어 주세요.", "Open this chapter on ESV.org using the link below.");
-        } finally {
-          delete body.dataset.loading;
-        }
-      };
-    });
-    if (chapters.length) chapters[0].open = true;
+  function chapterVerses(day) {
+    return versesFor({ passages: chaptersFor(day).slice(ui.chapter, ui.chapter + 1) });
+  }
+
+  async function loadEsvChapter(section) {
+    const body = section.querySelector("div");
+    try {
+      const response = await fetch("/api/esv?q=" + encodeURIComponent(section.dataset.ref), { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const { text } = await response.json();
+      if (!text) throw new Error();
+      body.textContent = text;
+    } catch {
+      body.textContent = t("아래 링크에서 ESV 본문을 읽어 주세요.", "Open this chapter on ESV.org using the link below.");
+    }
+  }
+
+  function turnChapter(delta) {
+    const day = dayById(ui.id);
+    const next = ui.chapter + delta;
+    if (next < 0 || next >= chaptersFor(day).length) return;
+    sayStop();
+    ui.chapter = next;
+    const page = $(".chapter-page");
+    page.innerHTML = chapterHTML(day);
+    bindReader(page, day);
+    page.focus({ preventScroll: true });
+    page.scrollIntoView({ block: "start" });
+  }
+
+  function bindReader(root, day) {
+    const esv = root.querySelector(".esv-chapter");
+    if (esv) loadEsvChapter(esv);
+    const page = $(".chapter-page");
+    if (!page || chaptersFor(day).length < 2) return;
+    let start;
+    page.ontouchstart = (e) => {
+      start = e.touches.length === 1 ? e.touches[0] : null;
+    };
+    page.ontouchcancel = () => { start = null; };
+    page.ontouchend = (e) => {
+      if (!start || e.touches.length || !window.getSelection().isCollapsed) return;
+      const dx = e.changedTouches[0].clientX - start.clientX;
+      const dy = e.changedTouches[0].clientY - start.clientY;
+      start = null;
+      if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 2) turnChapter(dx < 0 ? 1 : -1);
+    };
+  }
+
+  function chapterHTML(d) {
+    const chapters = chaptersFor(d);
+    const current = chapters[ui.chapter];
+    if (!current) return "";
+    const { book, start } = current;
+    const english = S.program === "esv";
+    const ref = english ? BIB.enn[book] + (BIB.ko[book].length === 1 ? "" : " " + start)
+      : BIB.kon[book] + " " + start + (book === 18 ? "편" : "장");
+    const controls = chapters.length > 1 ? `<div class="chapter-nav">
+      <button class="btn" data-act="chapter" data-step="-1" ${ui.chapter === 0 ? "disabled" : ""}>‹ ${t("이전 장", "Previous")}</button>
+      <span class="sub">${ui.chapter + 1} / ${chapters.length}</span>
+      <button class="btn" data-act="chapter" data-step="1" ${ui.chapter === chapters.length - 1 ? "disabled" : ""}>${t("다음 장", "Next")} ›</button>
+    </div>` : "";
+    const verses = chapterVerses(d);
+    const body = verses.map((v, i) => {
+      const on = say && say.id === d.id && say.k === i;
+      return `<li class="verse${on ? " speaking" : ""}" data-i="${i}">${hasTTS ? numBtn(v, i) : `<span class="n">${v.n}</span>`}<div>${esc(v.text)}</div></li>`;
+    }).join("");
+    return `<h3 aria-live="polite">${esc(ref)}</h3>${controls}
+      ${hasTTS && verses.length ? `<button class="link" data-act="say-all">${sayAllLabel()}</button>` : ""}
+      ${english ? `<section class="esv-chapter" data-ref="${esc(ref)}"><div aria-live="polite">${t("불러오는 중…", "Loading…")}</div>${esvLink(ref)}</section>`
+        : `<ol class="verses">${body}</ol>`}
+      ${controls}`;
   }
 
   function readHTML(d) {
-    const verses = versesFor(d);
     const note = M.notes[d.id] || { text: "" };
     const missing = d.passages.filter((p) => p.missing);
     const idx = PLAN.days.indexOf(d);
     const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
-    let last = "";
-    const body = verses.map((v, i) => {
-      const head = v.head && v.ref !== last ? `<div class="vhead">${esc(v.ref)}</div>` : "";
-      last = v.ref;
-      const on = say && say.id === d.id && say.k === i;
-      return `${head}<li class="verse${on ? " speaking" : ""}" data-i="${i}">${hasTTS ? numBtn(v, i) : `<span class="n">${v.n}</span>`}<div>${esc(v.text)}</div></li>`;
-    }).join("");
     return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("순", "Group") : t("홈", "Home")}</button>${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
-    ${hasTTS && verses.length ? `<div class="row"><button class="link" data-act="say-all">${sayAllLabel()}</button></div>` : ""}
     <button class="btn ccm${ccm.on ? " on" : ""}" data-act="ccm">${ccmBtnHTML()}</button>
     ${missing.length ? `<p class="tip">${t("계획표에는 " + missing.map((p) => p.ko).join(", ") + "로 적혀 있지만, 레위기는 27장까지입니다. 이 범위의 본문은 없습니다.", "The plan lists " + missing.map((p) => p.en).join(", ") + ", but Leviticus ends at chapter 27. There is no text for that range.")}</p>` : ""}
-    ${S.program === "esv" ? esvChapters(d) : verses.length ? `<ol class="verses">${body}</ol>` : ""}
+    <section class="chapter-page" tabindex="-1">${chapterHTML(d)}</section>
     <section class="reflect">
       <label>${t("마음에 남은 한 줄", "One line that stayed with you")}
         <textarea id="note" maxlength="280" placeholder="${t("개인 묵상 적어 주세요", "Write your personal reflection")}">${esc(note.text || "")}</textarea>
@@ -758,13 +814,13 @@
   const RATE = { s: 0.85, m: 1, l: 1.2 };
   const SPK = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4.5h2l3-2.5v8L3 7.5H1z" fill="currentColor"/><path d="M8 4a2.5 2.5 0 010 4M9.5 2.5a5 5 0 010 7" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>';
   let say = null;
-  const sayAllLabel = () => (say && say.id === ui.id ? t("■ 멈추기", "■ Stop") : t("▶ 전체 듣기", "▶ Listen"));
+  const sayAllLabel = () => (say && say.id === ui.id ? t("■ 멈추기", "■ Stop") : t("▶ 이 장 듣기", "▶ Listen to chapter"));
   const numBtn = (v, i) => {
     const on = say && say.id === ui.id && say.k === i;
     return `<button class="n nb${on ? " on" : ""}" data-act="say-from" data-i="${i}" data-n="${v.n}" aria-label="${t("여기서부터 듣기", "Listen from here")}">${on ? SPK : v.n}</button>`;
   };
   function sayHalt() { if (hasTTS) speechSynthesis.cancel(); }
-  function sayStart(d, ks) { sayHalt(); const s = (say = { id: d.id, ks, k: -1, j: 0, verses: versesFor(d) }); ccmDuck(); sayNext(s); }
+  function sayStart(d, ks) { sayHalt(); const s = (say = { id: d.id, ks, k: -1, j: 0, verses: chapterVerses(d) }); ccmDuck(); sayNext(s); }
   function sayNext(s) {
     if (say !== s) return;
     if (s.j >= s.ks.length) { say = null; sayUI(); ccmDuck(); return; }
@@ -779,6 +835,8 @@
   }
   function sayStop() { if (!say) return; say = null; sayHalt(); sayUI(); ccmDuck(); }
   function sayUI() {
+    const listen = $('[data-act="say-all"]');
+    if (listen) listen.textContent = sayAllLabel();
     document.querySelectorAll(".verse[data-i]").forEach((li) => li.classList.toggle("speaking", !!say && say.id === ui.id && say.k === +li.dataset.i));
     document.querySelectorAll(".nb").forEach((b) => {
       const i = +b.dataset.i, on = !!say && say.id === ui.id && say.k === i;
@@ -899,6 +957,7 @@
   }
 
   const acts = {
+    chapter(el) { turnChapter(Number(el.dataset.step)); },
     "group-refresh"() { refreshGroup(); },
     "group-create"() {
       const name = $("#group-name").value.trim();
@@ -961,10 +1020,17 @@
     "set-rate"(el) { S.rate = el.dataset.v; saveS(); render(); },
     "set-prog"(el) { S.program = el.dataset.v; saveS(); render(); toast(t(programName(S.program) + "로 바꿨습니다.", "Switched to " + programName(S.program) + ".")); },
     "prog-menu"() { progMenu($(".pp .menu").hidden); },
-    "prog-switch"(el) { S.program = el.dataset.v; saveS(); render(); },
+    "prog-switch"(el) {
+      const draft = $("#note").value;
+      sayStop();
+      S.program = el.dataset.v;
+      saveS();
+      render();
+      $("#note").value = draft;
+    },
     open(el) {
       if (ui.view === "home" || ui.view === "plan" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
-      ui.view = "read"; ui.id = el.dataset.id; render(); window.scrollTo(0, 0);
+      ui.view = "read"; ui.chapter = 0; ui.id = el.dataset.id; render(); window.scrollTo(0, 0);
     },
     "journal-save"() {
       const d = focusDay().day;
@@ -993,7 +1059,7 @@
     },
     "note-edit"(el) {
       ui.back = "journal";
-      ui.view = "read"; ui.id = el.dataset.id; render();
+      ui.view = "read"; ui.chapter = 0; ui.id = el.dataset.id; render();
       const box = $("#note");
       if (box) { box.focus(); box.scrollIntoView({ block: "center" }); }
     },
@@ -1022,7 +1088,7 @@
     "say-all"() {
       const d = dayById(ui.id);
       if (say && say.id === d.id) return sayStop();
-      sayStart(d, versesFor(d).map((_, i) => i));
+      sayStart(d, chapterVerses(d).map((_, i) => i));
     },
     ccm() {
       if (ccm.on) ccmStop();
@@ -1032,7 +1098,7 @@
     "say-from"(el) {
       const d = dayById(ui.id), i = +el.dataset.i;
       if (say && say.id === d.id && say.k === i) return sayStop();
-      sayStart(d, versesFor(d).map((_, j) => j).slice(i));
+      sayStart(d, chapterVerses(d).map((_, j) => j).slice(i));
     },
     "reset-ask"() { $("#reset").innerHTML = `<span class="sub">${t("읽음 표시와 묵상을 모두 지울까요?", "Erase read marks and reflections?")}</span><button class="btn danger" data-act="reset-yes">${t("지우기", "Erase")}</button><button class="btn" data-act="reset-no">${t("취소", "Cancel")}</button>`; },
     "reset-no"() { render(); },

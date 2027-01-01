@@ -172,8 +172,6 @@ a.btn.primary{color:var(--accent-ink)}
 .verse.speaking{background:var(--surface);border-radius:8px;box-shadow:0 0 0 6px var(--surface)}
 .verse>.nb{text-align:left;align-self:start}
 .verse>.nb.on{display:grid;place-items:center;width:22px;height:22px;margin-top:.45em;padding:0;border-radius:50%;background:var(--accent);color:var(--accent-ink)}
-.vhead{font-size:13px;font-weight:600;color:var(--accent);margin-top:6px;display:flex;gap:8px;flex-wrap:wrap}
-.vhead span{color:var(--muted)}
 .w{font:inherit;display:inline}
 .w.mk{cursor:pointer;border-radius:4px;line-height:1.35;padding:0 2px;margin:0 -2px}
 .w.mk.on{background:color-mix(in srgb,var(--almost) 32%,transparent)}
@@ -293,5 +291,22 @@ body.cal-open{overflow:hidden}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.5);opacity:0}}
 @keyframes fade{to{opacity:0}}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}.cheer{animation:none}}
-.esv-chapter summary{cursor:pointer;font-weight:600;padding:10px 0}
 .esv-chapter div{white-space:pre-wrap;font-size:calc(18px * var(--fs));line-height:1.8;margin-bottom:12px}
+
+.solas{padding:16px 18px 4px;background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.solas h2{font-size:18px;margin:0 0 12px}
+.solas details{border-top:1px solid var(--line)}
+.solas summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;position:relative;padding:14px 24px 14px 0;list-style:none}
+.solas summary::-webkit-details-marker{display:none}
+.solas summary::after{content:"+";position:absolute;right:0;color:var(--accent);font-size:19px}
+.solas details[open] summary::after{content:"−"}
+.solas summary span,.solas cite{font-size:14px;color:var(--muted);font-style:normal}
+.solas ul{list-style:none;margin:0;padding:0 0 14px}
+.solas li+li{margin-top:12px}
+.solas p{margin:0 0 4px;font-size:calc(16px * var(--fs));line-height:1.7}
+
+.chapter-page{display:grid;gap:16px;touch-action:pan-y pinch-zoom;scroll-margin-top:calc(14px + env(safe-area-inset-top,0px))}
+.chapter-page h3{text-align:center;margin:0;font-size:20px;color:var(--accent)}
+.chapter-nav{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.chapter-nav .btn{min-height:44px;padding:0 12px;font-size:15px}
+.chapter-nav .btn:disabled{opacity:.4;cursor:default}
