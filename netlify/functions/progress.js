@@ -1,4 +1,4 @@
-import { cleanMeta, cleanSettings, groupStore, json, progressStore, readSession } from "./_lib.js";
+import { cleanMeta, cleanSettings, json, progressStore, readSession } from "./_lib.js";
 
 export default async (req) => {
   const user = readSession(req);
@@ -23,8 +23,5 @@ export default async (req) => {
   const saved = { settings: { ...settings, name }, meta, streak, photo, updatedAt: Date.now() };
   await store.setJSON(key, saved);
 
-  const board = (await groupStore().get("board", { type: "json" })) || {};
-  board[user.id] = { name, photo, streak, updatedAt: saved.updatedAt };
-  await groupStore().setJSON("board", board);
   return json({ ok: true, saved });
 };

@@ -45,12 +45,15 @@ window.HIMAuth = (function () {
     return res.ok;
   }
 
-  async function loadGroup() {
-    if (!user) return [];
-    const res = await fetch("/api/group", { credentials: "include", cache: "no-store" });
-    if (!res.ok) return [];
+  async function loadGroup(change) {
+    const options = { credentials: "include", cache: "no-store" };
+    if (change) Object.assign(options, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change)
+    });
+    const res = await fetch("/api/group", options);
     const data = await res.json();
-    return Array.isArray(data.people) ? data.people : [];
+    if (!res.ok || !("group" in data) || !Array.isArray(data.people)) throw new Error(data.error || "group");
+    return data;
   }
 
   return {

@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import group from "../netlify/functions/group.js";
+import { sessionCookie } from "../netlify/functions/_lib.js";
+
+function memoryStore() {
+  const map = new Map();
+  return {
+    get: key => map.get(key),
+    setJSON: (key, value) => map.set(key, value),
+    delete: key => map.delete(key),
+    list: ({ prefix }) => ({ blobs: [...map.keys()].filter(key => key.startsWith(prefix)).map(key => ({ key })) })
+  };
+}
+
+test("signed-in accounts only see their current group's streaks", async () => {
+  process.env.SESSION_SECRET = crypto.randomUUID();
+  const stores = { groups: memoryStore(), progress: memoryStore() };
+  async function request(id, change, status = 200) {
+    const cookie = id ? sessionCookie({ id, name: id }).split(";")[0] : "";
+    const req = new Request("https://example.org/api/group", {
+      method: change ? "POST" : "GET",
+      headers: { cookie, "Content-Type": "application/json" },
+      body: JSON.stringify(change)
+    });
+    const res = await group(req, {}, stores);
+    assert.equal(res.status, status);
+    return res.json();
+  }
+  await request(null, undefined, 401);
+  stores.groups.setJSON("board", { old: { name: "legacy" } });
+  assert.deepEqual(await request("a"), { group: null, people: [] });
+  await request("a", { action: "create", name: "  " }, 400);
+  const a = await request("a", { action: "create", name: "사랑순" });
+  const b = await request("b", { action: "create", name: "은혜순" });
+  assert.match(a.group.code, /^[0-9A-F]{12}$/);
+  assert.notEqual(a.group.code, b.group.code);
+  await request("c", { action: "join", code: "invalid" }, 404);
+  const join = code => ({ action: "join", code: code.toLowerCase() });
+  await Promise.all(["c","d"].map(id => request(id, join(a.group.code))));
+  stores.progress.setJSON("user:c", { streak: 9, meta: { notes: "private" } });
+  const results = await request("a");
+  assert.deepEqual(results.people.map(p => p.id).sort(), ["a","c","d"]);
+  assert.equal(results.people.find(p => p.id === "c").streak, 9);
+  assert.ok(!JSON.stringify(results).includes("private"));
+  assert.deepEqual((await request("b")).people.map(p => p.id), ["b"]);
+  await request("c", join(b.group.code), 409);
+  await request("c", { action: "leave", code: a.group.code });
+  await request("c", join(b.group.code));
+  assert.deepEqual((await request("a")).people.map(p => p.id), ["a","d"]);
+  assert.equal((await request("b")).people.find(p => p.id === "c").streak, 9);
+});

@@ -37,7 +37,7 @@
   const saveS = () => { try { localStorage.setItem(SK, JSON.stringify(S)); } catch (e) {} queueSync(); };
   const saveM = () => { try { localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {} queueSync(); };
   const Auth = window.HIMAuth || { user: null, configured: false, init: async () => null, login: () => false, logout: async () => {}, loadProgress: async () => null, saveProgress: async () => false, loadGroup: async () => [] };
-  let groupPeople = [];
+  let roster = null, groupBusy = false;
   let syncTimer = 0;
   function queueSync() {
     if (!Auth.user) return;
@@ -73,9 +73,29 @@
     try { localStorage.setItem(SK, JSON.stringify(S)); localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {}
     await syncProgress();
   }
-  async function refreshGroup() {
-    groupPeople = Auth.user ? await Auth.loadGroup() : [];
+  async function refreshGroup(change) {
+    if (!Auth.user || groupBusy) return;
+    const account = Auth.user;
+    groupBusy = true;
+    if (!change) roster = null;
     if (ui.view === "soon") render();
+    let error;
+    try {
+      const result = await Auth.loadGroup(change);
+      if (Auth.user === account) roster = result;
+    } catch (e) {
+      if (e.message === "code") error = t("순 코드를 확인해 주세요.", "Check your invite code.");
+      else {
+        roster = null;
+        error = t("순 정보를 다시 불러와 주세요.", "Please reload your group.");
+      }
+    } finally {
+      groupBusy = false;
+      if (ui.view === "soon") {
+        render();
+        if (error) toast(error);
+      }
+    }
   }
   const kakaoBtn = (label) => `<button class="btn kakao big" data-act="kakao-login">${ICO.kakao}<span>${label}</span></button>`;
   function accountHTML() {
@@ -242,7 +262,7 @@
     const me = personName();
     const rows = [{ id: (Auth.user && Auth.user.id) || "me", name: me, photo: (Auth.user && Auth.user.photo) || "", streak: streak(), me: true }];
     const seen = { [rows[0].id]: true };
-    const others = groupPeople.length ? groupPeople : Object.keys(M.people || {}).map((name) => ({ name, streak: +((M.people[name] || {}).streak) || 0, me: false }));
+    const others = roster.people;
     others.forEach((person) => {
       const name = person.name;
       const id = person.id || name;
@@ -533,18 +553,42 @@
   }
 
   function soonHTML() {
-    return `<h2>${t("2027 순", "2027 Small group")}</h2>
-    <p class="sub">${t("이번 주 함께 읽고 나눕니다.", "Read together this week and talk.")}</p>
-    ${streakBoardHTML()}`;
+    const title = `<h2>${t("2027 순", "2027 Small group")}</h2>`;
+    if (groupBusy) return title + `<p role="status">${t("불러오는 중…", "Loading…")}</p>`;
+    if (!roster) return title + `<button class="btn" data-act="group-refresh">${t("다시 불러오기", "Reload group")}</button>`;
+    if (!roster.group) return title + `
+      <section class="soon-card">
+        <h3>${t("순 참여하기", "Join a group")}</h3>
+        <p class="sub">${t("순원끼리 이름, 사진, 연속 읽기 기록을 공유합니다.", "Members share names, photos and reading streaks.")}</p>
+        <input id="group-code" aria-label="${t("순 코드", "Invite code")}" placeholder="${t("순 코드 12자리", "12-character invite code")}" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <button class="btn primary" data-act="group-join">${t("참여하기", "Join")}</button>
+      </section>
+      <section class="soon-card">
+        <h3>${t("새 순 만들기", "Create a group")}</h3>
+        <input id="group-name" maxlength="40" aria-label="${t("순 이름", "Group name")}" placeholder="${t("순 이름 (예: 사랑순)", "Group name")}">
+        <button class="btn" data-act="group-create">${t("순 만들기", "Create group")}</button>
+      </section>`;
+    const { name, code } = roster.group;
+    return `<h2 style="overflow-wrap:anywhere">${esc(name)}</h2>
+      ${streakBoardHTML()}
+      <section class="soon-card">
+        <h3>${t("순 초대 코드", "Invite code")}</h3>
+        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 순원에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
+        <div class="row spread"><strong>${esc(code)}</strong>
+        <button class="btn" data-act="group-copy">${t("복사", "Copy")}</button></div>
+      </section>
+      <div class="row spread"><button class="link" data-act="group-refresh">${t("새로고침", "Refresh")}</button>
+      <button class="link" data-act="group-leave">${t("순 나가기", "Leave group")}</button></div>`;
   }
 
   function homeHTML() {
-    const f = focusDay();
-    const verses = versesFor(f.day);
-    const vd = verses.find((v) => v.text && v.text.length <= 90) || verses[0];
+    const english = S.program === "esv";
+    const verse = english
+      ? "The grass withers, the flower fades, but the word of our God will stand forever."
+      : themeVerse({ book: 22, chapter: 40, verse: 8 });
     return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
     ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
-    ${vd ? `<blockquote class="verse-day"><p>${esc(vd.text)}</p><cite>${esc(vd.ref)}</cite></blockquote>` : ""}
+    <blockquote class="verse-day"><p>${esc(verse)}</p><cite>${english ? "Isaiah 40:8 (ESV)" : "이사야 40:8"}</cite></blockquote>
     <button class="btn big" data-act="nav" data-v="plan">${t("전체 통독 보기", "See the full reading plan")}</button>`;
   }
 
@@ -855,13 +899,35 @@
   }
 
   const acts = {
+    "group-refresh"() { refreshGroup(); },
+    "group-create"() {
+      const name = $("#group-name").value.trim();
+      if (!name) return toast(t("순 이름을 입력해 주세요.", "Enter a group name."));
+      refreshGroup({ action: "create", name });
+    },
+    "group-join"() {
+      const code = $("#group-code").value.trim().toUpperCase();
+      if (!/^[A-F0-9]{12}$/.test(code)) return toast(t("순 코드를 확인해 주세요.", "Check your invite code."));
+      refreshGroup({ action: "join", code });
+    },
+    "group-leave"() {
+      if (confirm(t("순에서 나갈까요? 개인 통독 기록은 유지됩니다.", "Leave this group? Your reading progress will be saved.")))
+        refreshGroup({ action: "leave", code: roster.group.code });
+    },
+    async "group-copy"() {
+      const code = roster.group.code;
+      try {
+        await navigator.clipboard.writeText(code);
+        toast(t("순 코드를 복사했습니다.", "Invite code copied."));
+      } catch { prompt(t("순 코드", "Invite code"), code); }
+    },
     nav(el) { if (!Auth.user) return; go(el.dataset.v); },
     "kakao-login"() {
       if (!Auth.login()) toast(t("카카오 로그인을 아직 연결하지 못했습니다.", "Kakao login is not connected yet."));
     },
     async "kakao-logout"() {
       await Auth.logout();
-      groupPeople = [];
+      roster = null;
       render();
       toast(t("로그아웃했습니다.", "Logged out."));
     },
@@ -993,7 +1059,6 @@
     if (Auth.user) {
       if (Auth.user.name) S.name = Auth.user.name;
       await pullProgress();
-      refreshGroup();
     }
     if (Auth.user) ui.view = S.onboarded && S.program ? "home" : "setup";
     if (login) {
