@@ -69,3 +69,8 @@
   from = "/api/leaderboard"
   to = "/.netlify/functions/leaderboard"
   status = 200
+
+[[redirects]]
+  from = "/api/profile"
+  to = "/.netlify/functions/profile"
+  status = 200

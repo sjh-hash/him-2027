@@ -19,7 +19,7 @@
   const SHOW_JOURNAL = false;
 
   const SK = "meletao-settings";
-  const MK = "meletao-meta";
+  const metaKey = () => "meletao-meta:" + Auth.user.id;
   const readJSON = (k, d) => {
     try { return Object.assign({}, d, JSON.parse(localStorage.getItem(k)) || {}); }
     catch (e) { return Object.assign({}, d); }
@@ -27,13 +27,9 @@
   const S = readJSON(SK, { lang: null, program: null, onboarded: false, size: "m", rate: "m", name: "" });
   const normalizeProgram = id => id === "web" ? "esv" : id === "krv" ? "woori" : id;
   S.program = normalizeProgram(S.program);
-  let M = readJSON(MK, { days: [], read: {}, notes: {} });
-  if (!Array.isArray(M.days)) M.days = [];
-  if (!M.read) M.read = {};
-  if (!M.notes) M.notes = {};
-  if (!M.shared) M.shared = {};
+  let M = { days: [], read: {}, notes: {}, shared: {} };
   const saveS = () => { try { localStorage.setItem(SK, JSON.stringify(S)); } catch (e) {} queueSync(); };
-  const saveM = () => { try { localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {} queueSync(); };
+  const saveM = () => { try { localStorage.setItem(metaKey(), JSON.stringify(M)); } catch (e) {} queueSync(); };
   const Auth = window.HIMAuth || { user: null, configured: false, init: async () => null, login: () => false, logout: async () => {}, loadProgress: async () => null, saveProgress: async () => false, loadGroup: async () => [] };
   let marks = {};
   const markKey = () => "him-verse-marks:" + Auth.user.id;
@@ -78,7 +74,7 @@
       if (!S.program && remote.settings.program) S.program = normalizeProgram(remote.settings.program);
     }
     if (Auth.user && Auth.user.name) S.name = Auth.user.name;
-    try { localStorage.setItem(SK, JSON.stringify(S)); localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {}
+    try { localStorage.setItem(SK, JSON.stringify(S)); localStorage.setItem(metaKey(), JSON.stringify(M)); } catch (e) {}
     await syncProgress();
   }
   let nudgeTimer;
@@ -232,7 +228,13 @@
   }
   function readStats() {
     const days = PLAN.days.filter((d) => isRead(d.id));
-    const verses = days.reduce((n, d) => n + versesFor(d).length, 0);
+    let verses = 0;
+    for (const day of days) {
+      for (const p of day.passages) {
+        if (p.missing) continue;
+        for (let c = p.start; c <= p.end; c++) verses += BIB.ko[p.book][c - 1]?.length || 0;
+      }
+    }
     return { days: days.length, verses };
   }
   function readStatLine() {
@@ -361,6 +363,7 @@
   }
 
   const ICONS = {
+    me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></svg>',
     plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 10h18"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg>',
     journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4" stroke-linecap="round"/></svg>',
@@ -390,13 +393,13 @@
     } else {
       if (ui.view === "login") ui.view = S.onboarded && S.program ? "home" : "setup";
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
-      v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
+      v.innerHTML = ({ me: meHTML, setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
     const here = ui.view === "read" ? ui.back : ui.view;
     bar.hidden = ui.view === "setup" || ui.view === "login";
     const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Plan")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
-    tabs.push(["community", t("공동체", "Community")], ["soon", t("그룹", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
+    tabs.push(["community", t("공동체", "Community")], ["soon", t("그룹", "Group")], ["me", t("나", "Me")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
       `<button data-act="nav" data-v="${k}"${here === k ? ' aria-current="page"' : ""}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
     updateGroupBadge();
@@ -530,6 +533,9 @@
     const day = reference && PLAN.days.find(d => d.passages.some(p =>
       p.book === reference.book && p.start <= reference.chapter && reference.chapter <= p.end));
     const month = day ? +day.date.slice(5, 7) : new Date(at).getMonth() + 1;
+    return portraitStyle(lambMonth || month);
+  }
+  function portraitStyle(month) {
     const [edge, ink] = versePalettes[month - 1];
     const [x, y, diameter] = sheepPortraits[month - 1];
     const scale = 44 / diameter;
@@ -781,7 +787,7 @@
         <div class="plan-days">${Array.from({length:7}, (_, i) => {
           const date = shiftDay(sun, i);
           const read = isRead(date);
-          return `<button data-act="plan-date" data-v="${date}" aria-pressed="${date === selected}" aria-label="${dayStamp(date)}${read ? t(" 완료"," completed") : ""}" class="${read ? "completed" : ""}"><small>${weekdayName(date)}</small><b>${+date.slice(8)}</b></button>`;
+          return `<button data-act="plan-date" data-v="${date}" aria-pressed="${date === selected}" aria-label="${dayStamp(date)}${read ? t(" 완료"," completed") : ""}" class="${read ? "completed" : ""}"><small>${weekdayName(date)}</small><b>${+date.slice(8)}${read ? '<i aria-hidden="true">✓</i>' : ""}</b></button>`;
         }).join("")}</div>
       </section>
       <section class="soon-card plan-detail" aria-live="polite">
@@ -798,7 +804,7 @@
   }
 
   function homeHTML() {
-    const month = new Date().getMonth() + 1;
+    const month = lambMonth || new Date().getMonth() + 1;
     const english = S.program === "esv";
     const verse = english
       ? "The grass withers, the flower fades, but the word of our God will stand forever."
@@ -813,13 +819,110 @@
     <dialog id="vision" aria-labelledby="vision-title">${solasHTML()}</dialog>`;
   }
 
+  let lambMonth = 0, meSection = "notes", myProfile = null, profileRequest = 0;
+  async function profileAPI(query = "", options = {}) {
+    const response = await fetch("/api/profile" + query, {cache:"no-store", ...options});
+    if (!response.ok) throw new Error("profile");
+    return response.json();
+  }
+  const profileChange = body => profileAPI("", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const profileError = () => toast(t("처리하지 못했어요. 다시 시도해 주세요.", "Could not complete that. Please try again."));
+  async function loadMe() {
+    const token = ++profileRequest;
+    myProfile = null;
+    render();
+    try {
+      const [data, group] = await Promise.all([profileAPI(), Auth.loadGroup()]);
+      if (token !== profileRequest || ui.view !== "me") return;
+      lambMonth = data.month;
+      myProfile = {...data, group, posts:[], next:""};
+      render();
+      await loadArchive();
+    } catch {
+      if (token !== profileRequest || ui.view !== "me") return;
+      myProfile = {error:true};
+      render();
+    }
+  }
+  async function loadArchive() {
+    const profile = myProfile;
+    if (profile.busy) return;
+    profile.busy = true;
+    profile.failed = false;
+    try {
+      do {
+        const page = await profileAPI("?archive=1&before=" + encodeURIComponent(profile.next));
+        if (profile !== myProfile || ui.view !== "me") return;
+        profile.posts.push(...page.posts);
+        profile.next = page.next;
+        if (page.posts.length) break;
+      } while (profile.next);
+    } catch { profile.failed = true; }
+    finally {
+      profile.busy = false;
+      if (profile === myProfile && ui.view === "me" && meSection === "notes") render();
+    }
+  }
+
+  function myNotesHTML() {
+    const previous = savedNotes().map(day => ({...M.notes[day.id], label:passageLabel(day), visibility:"private"}));
+    const entries = myProfile.posts.concat(previous).sort((a,b) => b.at - a.at);
+    return entries.map(p => `<article class="note reflection-card" ${reflectionTheme(p.reference,p.at)}>
+      <div><b class="post-reference">${esc(p.label || (p.reference ? referenceLabel(p.reference) : t("묵상","Reflection")))}</b>
+      <div class="sub">${new Date(p.at).toLocaleDateString(S.lang === "en" ? "en-US" : "ko-KR")} · ${audienceLabel(p.visibility)}</div></div>
+      <p>${esc(p.text)}</p></article>`).join("") +
+      (myProfile.failed || myProfile.next ? `<button class="btn" data-act="archive-more">${myProfile.failed ? t("다시 시도","Retry") : t("더 보기","Load more")}</button>` :
+       myProfile.busy || myProfile.next === "" ? t("불러오는 중…","Loading…") : entries.length ? "" : t("아직 남긴 묵상이 없어요.","No reflections yet."));
+  }
+  function myCardsHTML() {
+    if (!myProfile.cards.length) return `<p class="sub">${t("성경 구절을 누르고 ‘프로필에 저장’을 선택하세요.", "Tap a verse and choose Save to profile.")}</p>`;
+    return myProfile.cards.map(card => {
+      const [,book,chapter,verse,version] = card.split("-");
+      const ref = (version === "esv" ? BIB.enn : BIB.kon)[book] + " " + chapter + ":" + verse;
+      const url = "/api/profile?card=" + encodeURIComponent(card);
+      return `<article class="soon-card"><img class="my-card" loading="lazy" src="${url}" alt="${esc(ref)}">
+        <div class="row spread"><b>${esc(ref)}</b><a class="link" href="${url}" download="HIM-${card}.png">${t("저장","Download")}</a>
+          <button class="link" data-act="remove-card" data-id="${card}">${t("삭제","Delete")}</button></div></article>`;
+    }).join("");
+  }
+  function myFriendsHTML() {
+    const people = myProfile.friends;
+    const candidates = myProfile.group.people.filter(p => !p.me && !people.some(f => f.id === p.id));
+    const row = p => {
+      const action = (name,label) => `<button class="link" data-act="friend" data-id="${esc(p.id)}" data-v="${name}">${label}</button>`;
+      return `<div class="row friend-row">${avatarHTML(p.name,p.photo)}<b>${esc(p.name)}</b>
+        ${p.state === "received" ? action("accept",t("수락","Accept")) : ""}
+        ${p.state ? action("remove", p.state === "sent" ? t("요청 취소","Cancel") : p.state === "received" ? t("거절","Decline") : t("삭제","Remove")) : action("request",t("친구 요청","Add friend"))}</div>`;
+    };
+    return [["friend",t("내 친구","My friends")],["received",t("받은 요청","Requests")],["sent",t("보낸 요청","Sent")]].map(([state,label]) => {
+      const list = people.filter(p => p.state === state);
+      return list.length ? `<section class="soon-card"><h3>${label}</h3>${list.map(row).join("")}</section>` : "";
+    }).join("") + (candidates.length ? `<section class="soon-card"><h3>${t("그룹에서 친구 추가","Add group members")}</h3>${candidates.map(row).join("")}</section>` :
+      !people.length ? `<button class="btn" data-act="nav" data-v="soon">${t("그룹에서 친구 찾기","Find friends in a group")} ›</button>` : "");
+  }
+
+  function meHTML() {
+    const month = lambMonth || new Date().getMonth()+1;
+    const stats = readStats();
+    const group = myProfile?.group?.group;
+    const values = [[stats.days,t("읽은 날","Days read")],[stats.verses,t("읽은 절","Verses")],[streak(),t("연속 읽기","Day streak")]];
+    return `<div class="row spread"><h2>${t("나","Me")}</h2><button class="link" data-act="choose-theme">${t("양 테마","Lamb theme")} ›</button></div>
+      <section class="me-header"><div class="month-banner"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></div>
+        <div class="profile">${avatarHTML(personName(),Auth.user.photo,"lg")}
+          <div><b>${esc(personName())}</b><div class="sub">${t("카카오톡","KakaoTalk")}</div></div>
+          ${myProfile?.group ? `<button class="link" data-act="nav" data-v="soon">${esc(group?.name || t("그룹 참여","Join group"))} ›</button>` : ""}</div>
+        <div class="me-stats">${values.map(([n,label]) => `<div><b>${n.toLocaleString()}</b><span>${label}</span></div>`).join("")}</div>
+        ${S.program === "esv" ? `<small class="sub">${t("읽은 절 수는 우리말성경 기준 추정치입니다.","Verse estimate based on Woorimal chapter counts.")}</small>` : ""}
+      </section>
+      ${seg("me-section",meSection,[["notes",t("묵상","Reflections")],["cards",t("말씀 카드","Cards")],["friends",t("친구","Friends")]])}
+      ${!myProfile ? t("불러오는 중…","Loading…") : myProfile.error ? `<button class="btn" data-act="me-retry">${t("다시 시도","Retry")}</button>` :
+        meSection === "friends" ? myFriendsHTML() : meSection === "cards" ? myCardsHTML() : myNotesHTML()}`;
+  }
+
   function settingsHTML() {
     const sampleDay = PLAN.days[0];
     const sample = S.program === "esv" ? "2027 HIM · English Standard Version" : (versesFor(sampleDay)[0] || { text: "" }).text;
     return `<h2>${t("설정", "Settings")}</h2>
-    <section class="set"><h3>${t("프로필", "Profile")}</h3>
-      <div class="profile">${avatarHTML((Auth.user && Auth.user.name) || S.name, Auth.user && Auth.user.photo, "lg")}<b>${esc((Auth.user && Auth.user.name) || S.name || "")}</b></div>
-    </section>
     <section class="set"><h3>${t("글자 크기", "Text size")}</h3>${seg("set-size", S.size, [["s", t("작게", "Small")], ["m", t("보통", "Medium")], ["l", t("크게", "Large")]])}<div class="sample"><span>${t("미리 보기", "Preview")}</span><p>${esc(sample)}</p></div></section>
     ${hasTTS ? `<section class="set"><h3>${t("읽기 속도", "Reading speed")}</h3>${seg("set-rate", S.rate, [["s", t("느리게", "Slow")], ["m", t("보통", "Normal")], ["l", t("빠르게", "Fast")]])}</section>` : ""}
     <section class="set"><h3>${t("화면 언어", "Language")}</h3>${seg("set-lang", S.lang || "ko", [["ko", "한국어"], ["en", "English"]])}</section>
@@ -969,7 +1072,7 @@
     const canvas = $("#verse-card");
     const save = $("#save-card");
     const share = $("#share-card");
-    const month = themeMonth();
+    const month = lambMonth || themeMonth();
     canvas.setAttribute("aria-label", text + " — " + citation);
     drawVerseCard(canvas, text, citation, month);
     await stampVerseCard(canvas, month, calSrc(month));
@@ -981,6 +1084,8 @@
         return;
       }
       const filename = "HIM-" + key.replaceAll(":", "-") + ".png";
+      canvas.cardBlob = blob;
+      $("#save-profile").disabled = false;
       save.download = filename;
       save.href = URL.createObjectURL(blob);
       save.hidden = false;
@@ -1009,6 +1114,7 @@
         <button hidden id="share-card" class="btn primary" data-act="share-card">${t("공유하기","Share")}</button>
         <a hidden id="save-card" class="btn">${t("이미지 저장","Save image")}</a>
       </div>
+      <button id="save-profile" class="btn" data-act="save-profile" disabled>${t("프로필에 저장","Save to profile")}</button>
       <span id="card-status" class="sub" role="status"></span>
       <div class="swatches">${Object.entries(colors).map(([color, label]) =>
       `<button data-act="highlight" data-color="${color}" aria-label="${t(...label)}" aria-pressed="${mark.color === color}">${mark.color === color ? "✓" : ""}</button>`).join("")}</div>
@@ -1252,7 +1358,8 @@
     if (!legacyFlow) audience = "private";
     ui.view = view;
     if (view !== "journal") ui.journalEdit = null;
-    if (view === "community") loadFeed();
+    if (view === "me") loadMe();
+    else if (view === "community") loadFeed();
     else render();
     window.scrollTo(0, 0);
     if (view === "soon") refreshGroup();
@@ -1302,6 +1409,52 @@
   }
 
   const acts = {
+    "me-section"(el) { meSection = el.dataset.v; render(); },
+    "me-retry": loadMe,
+    "archive-more": loadArchive,
+    "choose-theme"() {
+      showPanel(t("양 테마","Lamb theme"), `<button class="btn" data-act="theme" data-v="0">${!lambMonth ? "✓ " : ""}${t("매월 자동 변경","Automatic by month")}</button>
+        <div class="lamb-grid">${MONTHS.map(m => `<button data-act="theme" data-v="${m.n}" aria-pressed="${lambMonth === m.n}">
+          <span class="lamb-preview" ${portraitStyle(m.n)}></span>${t(m.ko,m.short)}</button>`).join("")}</div>`);
+    },
+    async theme(el) {
+      const month = +el.dataset.v;
+      panel.close();
+      try {
+        await profileChange({action:"theme",month});
+        lambMonth = month;
+        render();
+      } catch { profileError(); }
+    },
+    async friend(el) {
+      if (el.dataset.v === "remove" && !confirm(t("목록에서 삭제할까요?","Remove from this list?"))) return;
+      el.disabled = true;
+      try {
+        await profileChange({action:el.dataset.v,target:el.dataset.id});
+        if (ui.view === "me") loadMe();
+      } catch { el.disabled = false; profileError(); }
+    },
+    async "save-profile"(el) {
+      const blob = $("#verse-card").cardBlob;
+      if (!blob) return;
+      el.disabled = true;
+      const card = Date.now() + "-" + panel.dataset.key.replaceAll(":","-") + "-" + S.program;
+      try {
+        await profileAPI("?card=" + card, {method:"PUT",body:blob});
+        el.textContent = t("프로필에 저장됨 ✓","Saved to profile ✓");
+      } catch {
+        el.disabled = false;
+        if (el.isConnected) $("#card-status").textContent = t("저장하지 못했어요. 다시 시도해 주세요.","Could not save. Try again.");
+      }
+    },
+    async "remove-card"(el) {
+      if (!confirm(t("프로필에서 이 카드를 삭제할까요?","Delete this card from your profile?"))) return;
+      try {
+        await profileAPI("?card=" + el.dataset.id,{method:"DELETE"});
+        if (ui.view === "me") loadMe();
+      } catch { profileError(); }
+    },
+
     nudge(el) {
       if (roster?.group && !el.disabled) refreshGroup({ action: "nudge", target: el.dataset.id, code: roster.group.code });
     },
@@ -1410,7 +1563,11 @@
       draft = "";
       draftRef = null;
       audience = "private";
+      ++profileRequest;
+      myProfile = null;
+      lambMonth = 0;
       chapterDrafts.clear();
+      M = { days: [], read: {}, notes: {}, shared: {} };
       marks = {};
       roster = null;
       render();
@@ -1574,9 +1731,12 @@
     await Auth.init();
     const login = new URLSearchParams(location.search).get("login");
     if (Auth.user) {
-      if (Auth.user.name) S.name = Auth.user.name;
+      S.name = Auth.user.name || "";
+      // The former browser-wide cache has no owner. Recover older notes from
+      // this account's server record instead of importing another user's data.
+      M = mergeMeta(M, readJSON(metaKey(), {}));
       marks = readJSON(markKey(), {});
-      await pullProgress();
+      await Promise.all([pullProgress(), profileAPI("?theme=1").then(data => { lambMonth = data.month || 0; }).catch(() => {})]);
     }
     if (Auth.user) ui.view = S.onboarded && S.program ? "home" : "setup";
     if (login) {
