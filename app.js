@@ -385,7 +385,7 @@
     bar.hidden = ui.view === "setup" || ui.view === "login";
     const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Plan")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
-    tabs.push(["community", t("커뮤니티", "Community")], ["soon", t("그룹", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
+    tabs.push(["community", t("공동체", "Community")], ["soon", t("그룹", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
       `<button data-act="nav" data-v="${k}"${here === k ? ' aria-current="page"' : ""}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
     updateGroupBadge();
@@ -506,7 +506,7 @@
   let editingPost = null;
   let feed = { posts: [] }, draft = "", audience = "private", posting = false, feedRequest = 0;
   function audienceLabel(value) {
-    return { all: t("전체", "Everyone"), group: t("그룹", "Group"), private: t("개인", "Only me") }[value];
+    return { all: t("공동체", "Everyone"), group: t("그룹", "Group"), private: t("개인", "Only me") }[value];
   }
   function audienceSelect(post, group = feed.group) {
     const selected = post ? post.visibility : audience;
@@ -523,12 +523,49 @@
         ${reference ? `<strong class="post-reference">${esc(referenceLabel(reference))}</strong>` : ""}
         <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(text)}</textarea>
         <div class="row spread">${audienceSelect(null, reader ? roster?.group || null : feed.group)}<button class="btn primary" data-act="publish" ${editingPost || posting ? "disabled" : ""}>${reader ? t("묵상 남기기", "Post reflection") : t("게시하기", "Post")}</button></div>
-        <span class="sub">${t("전체 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
+        <span class="sub">${t("공동체로 공유한 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
       </section>`;
   }
+  let globalBoard = null;
+  async function loadGlobalBoard() {
+    const request = globalBoard = { loading: true };
+    render();
+    try {
+      const response = await fetch("/api/leaderboard", { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      request.people = (await response.json()).people;
+    } catch {
+      request.error = true;
+    }
+    request.loading = false;
+    if (request === globalBoard && ui.view === "community") render();
+  }
+
+  function globalBoardHTML() {
+    const toggle = `<button class="row spread board-toggle" data-act="global-board" aria-expanded="${!!globalBoard}">
+      <b>${t("공동체 연속 읽기 순위", "Global streak leaderboard")}</b><span aria-hidden="true">${globalBoard ? "−" : "+"}</span></button>`;
+    let body = "";
+    if (globalBoard?.loading) body = `<span role="status">${t("불러오는 중…","Loading…")}</span>`;
+    else if (globalBoard?.error) body = `<button class="link" data-act="board-retry">${t("다시 불러오기","Retry")}</button>`;
+    else if (globalBoard) {
+      const people = globalBoard.people.filter(p => !p.me);
+      people.push({ name: personName(), photo: Auth.user.photo, me: true, streak: streak() });
+      people.sort((a,b) => b.streak - a.streak || a.name.localeCompare(b.name, S.lang || "ko"));
+      let rank = 1;
+      body = `<span class="sub">${t("그룹 가입 여부와 관계없이 모든 회원의 연속 읽기 기록을 보여 줍니다.", "All members are included, with or without a group.")}</span>
+        <ol class="ranks global-ranks">${people.map((p,i) => {
+          if (i && people[i-1].streak !== p.streak) rank = i + 1;
+          return `<li class="${rank === 1 && p.streak ? "lead" : ""}"><span>${rank}</span>${avatarHTML(p.name,p.photo)}
+            <b>${esc(p.name)}${p.me && p.name !== t("나","You") ? t(" · 나"," · You") : ""}</b><em>${p.streak}${t("일","d")}</em></li>`;
+        }).join("")}</ol>`;
+    }
+    return `<section class="soon-card">${toggle}${body}</section>`;
+  }
+
   function communityHTML() {
-    return `<div class="row spread"><h2>${t("커뮤니티", "Community")}</h2>
+    return `<div class="row spread"><h2>${t("공동체", "Community")}</h2>
       <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button></div>
+      ${globalBoardHTML()}
       ${legacyFlow ? composerHTML() : `<button class="btn primary" data-act="open" ${editingPost || posting ? "disabled" : ""} data-id="${focusDay().day.id}">${t("말씀 읽고 묵상 남기기", "Read and reflect")} ›</button>`}
       ${feed.unlocked === false ? `<section class="soon-card" role="status">
         <h3>🔒 ${t("오늘의 묵상을 먼저 남겨 주세요", "Share your reflection first")}</h3>
@@ -645,7 +682,14 @@
   });
 
   function soonHTML() {
-    const title = `<h2>${t("2027 그룹", "2027 Group")}</h2>`;
+    const title = `<div class="row"><h2>${t("2027 그룹", "2027 Group")}</h2>
+      <button class="link group-info" data-act="group-info" aria-expanded="false" aria-controls="group-help" aria-label="${t("그룹 안내","About groups")}">ⓘ</button></div>
+      <section class="soon-card" id="group-help" hidden>
+        <h3>${t("그룹에서 무엇을 할 수 있나요?", "What can I do with a group?")}</h3>
+        <p>${t("우리 순과 함께 그룹을 만들거나 친구들과 그룹을 만들어 보세요!", "Start a group with your church small group or with friends!")}</p>
+        <p class="sub">${t("새 그룹을 만들고 초대 코드를 나눠 주세요. 코드를 받았다면 입력해서 참여하세요.", "Create a group and share the invite code, or enter a code to join.")}</p>
+        <p class="sub">${t("서로의 연속 읽기 기록을 보고 응원을 보내세요. 묵상을 남길 때 ‘그룹’을 선택하면 그룹 안에서만 나눌 수 있어요.", "Compare reading streaks and send nudges. Choose Group when posting to share a reflection just with your group.")}</p>
+      </section>`;
     if (groupBusy) return title + `<p role="status">${t("불러오는 중…", "Loading…")}</p>`;
     if (!roster) return title + `<button class="btn" data-act="group-refresh">${t("다시 불러오기", "Reload group")}</button>`;
     if (!roster.group) return title + `
@@ -999,7 +1043,7 @@
     const missing = d.passages.filter((p) => p.missing);
     const idx = PLAN.days.indexOf(d);
     const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
-    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "community" ? t("커뮤니티", "Community") : ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "community" ? t("공동체", "Community") : ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
@@ -1015,7 +1059,7 @@
         <button class="btn primary" data-act="finish">${isRead(d.id) ? t("묵상 저장", "Save reflection") : t("읽음으로 표시", "Mark as read")}</button>
         ${isRead(d.id) ? `<button class="btn" data-act="unread">${t("읽음 취소", "Undo read")}</button>` : ""}
       </div>
-      <button class="link" data-act="share-note">${t("커뮤니티에 묵상 공유하기", "Share reflection in Community")} ›</button>
+      <button class="link" data-act="share-note">${t("공동체에 묵상 공유하기", "Share reflection in Community")} ›</button>
     </section>` : `${readingReference() ? composerHTML(true) : ""}
     ${note.text ? `<details class="soon-card"><summary>${t("기존 개인 묵상","Saved personal reflection")}</summary><p>${esc(note.text)}</p></details>` : ""}
     <button class="btn" data-act="${isRead(d.id) ? "unread" : "mark-read"}" data-id="${d.id}">${isRead(d.id) ? t("읽음 취소","Undo read") : t("오늘 분량 읽음으로 표시","Mark day as read")}</button>`}
@@ -1141,6 +1185,7 @@
     if (ui.view === "community" && view === "community" && editingPost) return;
     if (ui.view === "community" && view !== "community") {
       editingPost = null;
+      globalBoard = null;
       ++feedRequest;
       feed = { posts: [] };
       audience = "private";
@@ -1239,7 +1284,13 @@
         toast(t("그룹 코드를 복사했습니다.", "Invite code copied."));
       } catch { prompt(t("그룹 코드", "Invite code"), code); }
     },
-    "feed-refresh"() { loadFeed(); },
+    "global-board"() {
+      if (!globalBoard) return loadGlobalBoard();
+      globalBoard = null;
+      render();
+    },
+    "board-retry": loadGlobalBoard,
+    "feed-refresh"() { if (globalBoard) loadGlobalBoard(); loadFeed(); },
     "feed-more"() { loadFeed(true); },
     publish() {
       if (ui.view === "read") {
@@ -1277,6 +1328,11 @@
       audience = "private";
       go("community");
     },
+    "group-info"(el) {
+      const help = $("#group-help");
+      help.hidden = !help.hidden;
+      el.setAttribute("aria-expanded", String(!help.hidden));
+    },
     vision() { $("#vision").showModal(); },
     nav(el) { if (!Auth.user) return; go(el.dataset.v); },
     "kakao-login"() {
@@ -1286,6 +1342,7 @@
       clearTimeout(syncTimer);
       await syncProgress().catch(() => {});
       await Auth.logout();
+      globalBoard = null;
       ++feedRequest;
       feed = { posts: [] };
       draft = "";
@@ -1330,6 +1387,7 @@
       if (!legacyFlow) audience = "private";
       if (ui.view === "community") {
         if (editingPost || posting) return;
+        globalBoard = null;
         ++feedRequest;
         ui.back = "community";
       }
