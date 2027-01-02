@@ -395,7 +395,10 @@
 
   function render() {
     stopEsvAudio();
-    if (ui.view !== "read") ui.targetVerse = null;
+    if (ui.view !== "read") {
+      ui.targetVerse = null;
+      promptedDay = null;
+    }
     if (say && (S.program === "esv" || ui.view !== "read" || ui.id !== say.id)) sayStop();
     if (ccm.on && ui.view !== "read") ccmStop();
     document.documentElement.lang = S.lang === "en" ? "en" : "ko";
@@ -797,7 +800,7 @@
   }
 
   function soonHTML() {
-    const title = `<div class="row"><h2>${t("내 그룹", "My groups")}</h2>
+    const title = sharingGroups ? `<h2>${t("내 그룹", "My groups")}</h2>` : `<div class="row"><h2>${t("내 그룹", "My groups")}</h2>
       <button class="link group-info" data-act="group-info" aria-expanded="false" aria-controls="group-help" aria-label="${t("그룹 안내","About groups")}">ⓘ</button></div>
       <section class="soon-card" id="group-help" hidden>
         <h3>${t("그룹에서 무엇을 할 수 있나요?", "What can I do with a group?")}</h3>
@@ -1018,7 +1021,7 @@
     const stats = readStats();
     const group = myProfile?.group?.group;
     const values = [[stats.days,t("읽은 날","Days read")],[stats.verses,t("읽은 절","Verses")],[streak(),t("연속 읽기","Day streak")]];
-    return `<div class="row spread"><h2>${t("나","Me")}</h2><button class="link" data-act="choose-theme">${t("양 테마","Lamb theme")} ›</button></div>
+    return `<div class="row spread"><h2>${t("나","Me")}</h2>${SHOW_LAMB_THEME_PICKER ? `<button class="link" data-act="choose-theme">${t("양 테마","Lamb theme")} ›</button>` : ""}</div>
       <section class="me-header"><div class="month-banner"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></div>
         <div class="profile">${avatarHTML(personName(),Auth.user.photo,"lg")}
           <div><b>${esc(personName())}</b><div class="sub">${t("카카오톡","KakaoTalk")}</div></div>
@@ -1107,11 +1110,13 @@
     window.scrollTo(0,0);
   }
 
+  const SHOW_LAMB_THEME_PICKER = false;
+  const SHOW_MY_GROUPS = false;
   function myHTML() {
     return `<h2>MY</h2>
       <div class="profile my-profile">${avatarHTML(personName(), Auth.user.photo, "lg")}<b>${esc(personName())}</b></div>
       <section class="my-menu">
-        <button data-act="my-groups">${ICONS.soon}${t("내 그룹", "My groups")}</button>
+        ${SHOW_MY_GROUPS ? `<button data-act="my-groups">${ICONS.soon}${t("내 그룹", "My groups")}</button>` : ""}
         <button data-act="saved" aria-haspopup="dialog">${bookmarkIcon}${t("저장된 말씀", "Saved verses")}</button>
         <button data-act="nav" data-v="settings">${ICONS.settings}${t("설정", "Settings")}</button>
       </section>`;
@@ -1121,10 +1126,10 @@
     const sampleDay = PLAN.days[0];
     const sample = S.program === "esv" ? "2027 HIM · English Standard Version" : (versesFor(sampleDay)[0] || { text: "" }).text;
     return `<h2>${t("설정", "Settings")}</h2>
-    <button class="info-link theme-choice" data-act="choose-theme" aria-haspopup="dialog">
+    ${SHOW_LAMB_THEME_PICKER ? `<button class="info-link theme-choice" data-act="choose-theme" aria-haspopup="dialog">
       <img class="lamb-preview" src="icons/${pad(lambMonth || new Date().getMonth()+1)}-192.png" alt="">
       <span><b>${t("양 테마","Lamb theme")}</b><small>${lambMonth ? monthName(lambMonth) : t("매월 자동 변경","Automatic by month")}</small></span>
-    </button>
+    </button>` : ""}
     <section class="set"><h3>${t("글자 크기", "Text size")}</h3>${seg("set-size", S.size, [["s", t("작게", "Small")], ["m", t("보통", "Medium")], ["l", t("크게", "Large")]])}<div class="sample"><span>${t("미리 보기", "Preview")}</span><p>${esc(sample)}</p></div></section>
     ${hasTTS ? `<section class="set"><h3>${t("읽기 속도", "Reading speed")}</h3>${seg("set-rate", S.rate, [["s", t("느리게", "Slow")], ["m", t("보통", "Normal")], ["l", t("빠르게", "Fast")]])}</section>` : ""}
     <section class="set"><h3>${t("화면 언어", "Language")}</h3>${seg("set-lang", S.lang || "ko", [["ko", "한국어"], ["en", "English"]])}</section>
@@ -1205,6 +1210,37 @@
     page.focus({ preventScroll: true });
     page.scrollIntoView({ block: "start" });
   }
+
+  let promptedDay = null;
+  function finishAtBottom() {
+    if (legacyFlow || ui.view !== "read" || promptedDay === ui.id) return;
+    const end = $("#session-end");
+    if (!end || end.hidden || document.querySelector("dialog[open]")) return;
+    const scroller = document.scrollingElement;
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 3) return;
+    // An empty or failed ESV response must never count as a completed reading.
+    if (!$(".chapter-page .verse-text")) return;
+    if (!isRead(ui.id)) {
+      M.read[ui.id] = true;
+      markActive();
+      saveM();
+    }
+    acts["session-open"]();
+  }
+  let lastScroll = 0;
+  window.addEventListener("scroll", () => {
+    if (window.scrollY > lastScroll) finishAtBottom();
+    lastScroll = window.scrollY;
+  }, { passive: true });
+  // Short chapters may already fit on screen without a scroll event.
+  window.addEventListener("wheel", e => {
+    if (e.deltaY > 0) finishAtBottom();
+  }, { passive: true });
+  let touchY;
+  window.addEventListener("touchstart", e => { touchY = e.touches[0].clientY; }, { passive: true });
+  window.addEventListener("touchmove", e => {
+    if (touchY - e.touches[0].clientY > 20) finishAtBottom();
+  }, { passive: true });
 
   function bindReader(root, day) {
     const esv = root.querySelector(".esv-chapter");
@@ -1406,12 +1442,9 @@
     const note = M.notes[d.id] || { text: "" };
     const missing = d.passages.filter((p) => p.missing);
     return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "my" ? "MY" : ui.back === "community" ? t("공동체", "Community") : ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${progSwitch()}</div>
-    <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
-    <h2>${esc(passageLabel(d))}</h2>
-    <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
+    <header class="p-head"><h2>${esc(passageLabel(d))}</h2></header>
     <button class="btn ccm${ccm.on ? " on" : ""}" data-act="ccm">${ccmBtnHTML()}</button>
     ${missing.length ? `<p class="tip">${t("계획표에는 " + missing.map((p) => p.ko).join(", ") + "로 적혀 있지만, 레위기는 27장까지입니다. 이 범위의 본문은 없습니다.", "The plan lists " + missing.map((p) => p.en).join(", ") + ", but Leviticus ends at chapter 27. There is no text for that range.")}</p>` : ""}
-    <span class="sub center">${t("구절을 눌러 형광펜이나 북마크를 추가하세요.", "Tap a verse to highlight or bookmark it.")}</span>
     <section class="chapter-page" tabindex="-1">${chapterHTML(d)}</section>
     ${legacyFlow ? `<section class="reflect">
       <label>${t("마음에 남은 한 줄", "One line that stayed with you")}
@@ -1423,9 +1456,8 @@
       </div>
       <button class="link" data-act="share-note">${t("공동체에 묵상 공유하기", "Share reflection in Community")} ›</button>
     </section>` : `<div id="session-end" ${ui.chapter < chaptersFor(d).length - 1 ? "hidden" : ""}>
-    ${isRead(d.id) ? `<button class="btn primary" data-act="session-open">${t("묵상 남기기", "Write reflection")}</button>` : ""}
     ${note.text ? `<details class="soon-card"><summary>${t("기존 개인 묵상","Saved personal reflection")}</summary><p>${esc(note.text)}</p></details>` : ""}
-    <button class="btn" data-act="${isRead(d.id) ? "unread" : "mark-read"}" data-id="${d.id}">${isRead(d.id) ? t("읽음 취소","Undo read") : t("오늘 분량 읽음으로 표시","Mark day as read")}</button></div>
+</div>
     <dialog id="session-dialog" aria-labelledby="session-title"></dialog>`}`;
   }
 
@@ -1548,7 +1580,7 @@
     ui.back = "home";
   }
   function go(view, showGroups = false, fromSharing = false) {
-    if (view === "soon") sharingGroups = fromSharing;
+    if (view === "soon") sharingGroups = !SHOW_MY_GROUPS || fromSharing;
     if (view === "me" && !SHOW_ME) view = "home";
     if (view === "read" && ui.view === "read" && ui.id === focusDay().day.id) return;
     if (view === "soon") listingGroups = showGroups;
@@ -1793,6 +1825,7 @@
     "feed-more"() { loadFeed(true); },
     "session-open"() {
       const dialog = $("#session-dialog");
+      promptedDay = ui.id;
       dialog.innerHTML = sessionComposer();
       dialog.oncancel = e => { if (posting) e.preventDefault(); };
       dialog.showModal();
@@ -1951,16 +1984,6 @@
       if (logged) celebrate(t("묵상을 남겼습니다!", "Reflection saved!"));
     },
     unread() { delete M.read[ui.id]; saveM(); render(); },
-    "mark-read"(el) {
-      const id = el.dataset.id;
-      if (!id) return;
-      if (isRead(id) || ui.chapter < chaptersFor(dayById(id)).length - 1) return;
-      M.read[id] = true;
-      markActive();
-      saveM();
-      render();
-      acts["session-open"]();
-    },
     async "say-all"() {
       const player = $(".esv-audio");
       if (player) {
