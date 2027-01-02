@@ -309,8 +309,7 @@
       aria-label="${esc(person.name)} · ${label}" ${person.nudged ? "disabled" : ""}>${person.nudged ? "✓" : "👋"} ${label}</button>`;
   }
 
-  function streakBoardHTML() {
-    const rows = groupStreaks();
+  function streakBoardHTML(rows) {
     const top = rows[0] || { name: personName(), streak: 0 };
     const leaders = rows.filter((r) => r.streak === top.streak && top.streak > 0);
     let lead;
@@ -743,19 +742,20 @@
         <input id="group-name" maxlength="40" aria-label="${t("그룹 이름", "Group name")}" placeholder="${t("그룹 이름 (예: 사랑 그룹)", "Group name")}">
         <button class="btn" data-act="group-create">${t("그룹 만들기", "Create group")}</button>
       </section>`;
-    const { name, code } = roster.group;
-    return `<h2 style="overflow-wrap:anywhere">${esc(name)}</h2>
-      ${nudgeInbox()}
-      ${reflectionFeedHTML()}
-      ${streakBoardHTML()}
-      <section class="soon-card">
-        <h3>${t("그룹 초대 코드", "Invite code")}</h3>
-        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 그룹 멤버에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
-        <div class="row spread"><strong>${esc(displayInvite(code))}</strong>
-        <button class="btn" data-act="group-copy">${t("복사", "Copy")}</button></div>
+    const members = groupStreaks();
+    return `<section class="soon-card group-summary">
+        <div class="row spread">
+          <h2>${esc(roster.group.name)}</h2>
+          <button class="link group-gear" data-act="group-settings" aria-label="${t("그룹 설정", "Group settings")}">⚙︎</button>
+        </div>
+        <div class="member-strip">${members.map(p => `<span role="img" title="${esc(p.name)}" aria-label="${esc(p.name)}">${avatarHTML(p.name,p.photo)}</span>`).join("")}</div>
+        <div class="row spread"><small>${t("멤버 " + members.length + "명", members.length === 1 ? "1 member" : members.length + " members")}</small>
+          <button class="link" data-act="group-refresh">${t("새로고침", "Refresh")}</button></div>
       </section>
-      <div class="row spread"><button class="link" data-act="group-refresh">${t("새로고침", "Refresh")}</button>
-      <button class="link" data-act="group-leave">${t("그룹 나가기", "Leave group")}</button></div>`;
+      ${nudgeInbox()}
+      ${streakBoardHTML(members)}
+      ${reflectionFeedHTML()}`;
+
   }
 
   function solasHTML() {
@@ -1510,15 +1510,25 @@
       if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code)) return toast(t("그룹 코드를 확인해 주세요.", "Check your invite code."));
       refreshGroup({ action: "join", code });
     },
-    "group-leave"() {
-      if (confirm(t("그룹에서 나갈까요? 개인 통독 기록은 유지됩니다.", "Leave this group? Your reading progress will be saved.")))
-        refreshGroup({ action: "leave", code: roster.group.code });
+    "group-settings"() {
+      showPanel(t("그룹 설정", "Group settings"), `
+        <h3>${t("그룹 초대 코드", "Invite code")}</h3>
+        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 그룹 멤버에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
+        <div class="row spread"><strong>${esc(displayInvite(roster.group.code))}</strong>
+        <button class="btn" data-act="group-copy">${t("복사", "Copy")}</button></div>
+        <button class="link" data-act="group-leave">${t("그룹 나가기", "Leave group")}</button>`);
     },
-    async "group-copy"() {
+    "group-leave"() {
+      if (confirm(t("그룹에서 나갈까요? 개인 통독 기록은 유지됩니다.", "Leave this group? Your reading progress will be saved."))) {
+        panel.close();
+        refreshGroup({ action: "leave", code: roster.group.code });
+      }
+    },
+    async "group-copy"(el) {
       const code = displayInvite(roster.group.code);
       try {
         await navigator.clipboard.writeText(code);
-        toast(t("그룹 코드를 복사했습니다.", "Invite code copied."));
+        el.textContent = t("복사됨", "Copied");
       } catch { prompt(t("그룹 코드", "Invite code"), code); }
     },
     "global-board": loadGlobalBoard,
