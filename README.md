@@ -4,7 +4,7 @@
 [HIM Instagram](url)
 [KakaoTalk Open Chat](url)
 
-- Korean: 개역한글 (public domain)
-- English: World English Bible (public domain)
+- Korean: 우리말성경 (두란노서원)
+- English: English Standard Version (ESV)
 
 Instrumental CCM on the reading page is from Jesse Quinn via Pixabay, used under the Pixabay Content License.

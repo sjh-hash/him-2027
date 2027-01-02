@@ -4,7 +4,7 @@
   const PLAN = window.HIM;
   const BIB = window.BIB;
   const PROGRAMS = [
-    { id: "krv", name: "개역한글", short: "개역", lang: "ko" },
+    { id: "woori", name: "우리말성경", short: "우리말", lang: "ko" },
     { id: "esv", name: "English Standard Version", short: "ESV", lang: "en" }
   ];
   const ZOOM = "https://washington.zoom.us/j/96571605031";
@@ -25,7 +25,8 @@
     catch (e) { return Object.assign({}, d); }
   };
   const S = readJSON(SK, { lang: null, program: null, onboarded: false, size: "m", rate: "m", name: "" });
-  if (S.program === "web") S.program = "esv";
+  const normalizeProgram = id => id === "web" ? "esv" : id === "krv" ? "woori" : id;
+  S.program = normalizeProgram(S.program);
   let M = readJSON(MK, { days: [], read: {}, notes: {} });
   if (!Array.isArray(M.days)) M.days = [];
   if (!M.read) M.read = {};
@@ -74,7 +75,7 @@
     if (remote.settings) {
       if (!S.name && remote.settings.name) S.name = remote.settings.name;
       if (!S.lang && remote.settings.lang) S.lang = remote.settings.lang;
-      if (!S.program && remote.settings.program) S.program = remote.settings.program === "web" ? "esv" : remote.settings.program;
+      if (!S.program && remote.settings.program) S.program = normalizeProgram(remote.settings.program);
     }
     if (Auth.user && Auth.user.name) S.name = Auth.user.name;
     try { localStorage.setItem(SK, JSON.stringify(S)); localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {}
@@ -135,7 +136,7 @@
     id: null,
     back: "home",
     journalEdit: null,
-    setup: { program: S.program || "krv" }
+    setup: { program: S.program || "woori" }
   };
   const MONTHS = [
     { n: 1, ko: "1월", en: "January", short: "Jan" },
@@ -747,7 +748,7 @@
     const english = S.program === "esv";
     const verse = english
       ? "The grass withers, the flower fades, but the word of our God will stand forever."
-      : "풀은 마르고 꽃은 시드나 우리 하나님의 말씀은 영원히 서리라 하라";
+      : BIB.ko[22][39][7];
     return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
     <div class="month-banner"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></div>
     ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
@@ -773,7 +774,7 @@
     </section>
     <section class="set"><span id="reset" class="row"><button class="btn danger" data-act="reset-ask">${t("진행 기록 초기화", "Reset progress")}</button></span></section>
     <p class="sub center">HIM · 2027 · ${t("카카오 계정에 저장됩니다", "Saved to your Kakao account")}</p>
-    <p class="sub center">${t("성경 본문: 개역한글 · English Standard Version (ESV)", "Scripture: Korean Revised Version (Hangul) · English Standard Version (ESV)")}</p>
+    <p class="sub center">${t("성경 본문: 우리말성경 · English Standard Version (ESV)", "Scripture: Woorimal Bible (우리말성경) · English Standard Version (ESV)")}</p>
     <p class="sub center">Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), copyright © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. ESV audio © Crossway.</p>`;
   }
 
@@ -1294,7 +1295,7 @@
     "setup-go"() {
       if (!Auth.user) { toast(t("카카오로 로그인해야 합니다.", "You need to log in with Kakao.")); return; }
       S.lang = S.lang || "ko";
-      S.program = ui.setup.program || "krv";
+      S.program = ui.setup.program || "woori";
       S.onboarded = true;
       saveS(); go("home");
     },
