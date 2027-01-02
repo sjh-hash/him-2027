@@ -422,7 +422,7 @@
     const tabs = [["home", t("홈", "Home")], ["read", t("말씀", "Bible")]];
     if (SHOW_PLAN) tabs.push(["plan", t("통독", "Plan")]);
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
-    tabs.push(["community", t("공동체", "Community")], ["forum", t("나눔","Sharing")]);
+    tabs.push(["forum", t("나눔","Sharing")]);
     if (SHOW_ME) tabs.push(["me", t("나", "Me")]);
     tabs.push(["my", "MY"]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
@@ -474,7 +474,7 @@
     return `<div class="home-guide">${leaderNotice()}
     <section class="info-block"><h3>${t("링크", "Links")}</h3>
       ${link(LINKTREE, ICO.linktree, "Linktree", "linktr.ee/him2027")}
-      ${link(KAKAO, ICO.kakao, t("카카오톡", "KakaoTalk"), t("Q&A · 비밀번호 " + KAKAO_PW, "Q&A · password " + KAKAO_PW))}
+      ${link(KAKAO, ICO.kakao, t("카카오톡", "KakaoTalk"), t("오픈채팅 · 비밀번호 " + KAKAO_PW, "Open chat · password " + KAKAO_PW))}
       ${link(ZOOM, ICO.zoom, t("줌", "Zoom"), t("주일–수 오후 10시", "Sun–Wed 10 PM"))}
       ${link(RJ_VIDEOS, ICO.youtube, t("리딩지저스 영상", "Reading Jesus videos"), t("공식 예습 영상 전체", "All official preview videos"))}
     </section>
@@ -542,7 +542,7 @@
   const rawInvite = value => value.replace(/[-\s]/g, "").toUpperCase();
   const displayInvite = value => rawInvite(value).replace(/(.{4})(?=.)/g, "$1-");
 
-  const legacyFlow = new URLSearchParams(location.search).get("flow") === "community";
+  const legacyFlow = false;
   const sessionDrafts = new Map();
   let draftRef = null;
   function readingReference() {
@@ -563,7 +563,7 @@
     const selected = post ? post.visibility : audience;
     return `<select class="audience" aria-label="${t("공개 범위", "Visibility")}" data-post="${post?.id || ""}" ${posting ? "disabled" : ""}>
       ${post?.previousGroup ? `<option selected disabled>${t("이전 그룹", "Previous group")}</option>` : ""}
-      ${["all","group","private"].map(v => `<option value="${v}" ${selected === v && !post?.previousGroup ? "selected" : ""} ${v === "group" && !group ? "disabled" : ""}>${audienceLabel(v)}${v === "group" && group ? " · " + esc(group.name) : ""}</option>`).join("")}
+      ${["group","private"].map(v => `<option value="${v}" ${selected === v && !post?.previousGroup ? "selected" : ""} ${v === "group" && !group ? "disabled" : ""}>${audienceLabel(v)}${v === "group" && group ? " · " + esc(group.name) : ""}</option>`).join("")}
     </select>`;
   }
   function reflectionTheme(reference, at = Date.now()) {
@@ -1030,7 +1030,7 @@
 
   function sharingHeader() {
     return `<h2>${t("나눔","Sharing")}</h2>
-      ${seg("sharing", ui.view, [["forum", t("포럼","Forum")], ["soon", t("그룹","Groups")]])}`;
+      ${seg("sharing", ui.view, [["forum", "Q&A"], ["soon", t("그룹","Groups")]])}`;
   }
   function forumHTML() {
     const reply = !!forumThread;
