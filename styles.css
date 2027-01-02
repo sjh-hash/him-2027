@@ -84,14 +84,6 @@ a.btn.primary{color:var(--accent-ink)}
 .focus-item{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;padding:4px 0}
 .focus-item>span:first-child{display:flex;flex-direction:column;min-width:0}
 .go{flex:none;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:14px;border-radius:999px;padding:9px 14px}
-.week-road-list{display:flex;flex-direction:column;gap:8px}
-.week-road-row{display:grid;grid-template-columns:1fr 28px;gap:10px;align-items:center;width:100%;padding:8px 10px 8px 12px;border-radius:12px;background:color-mix(in srgb,var(--blank) 55%,var(--surface))}
-.week-road-row.cur{background:color-mix(in srgb,var(--done) 14%,var(--surface))}
-.week-road-open{display:grid;grid-template-columns:72px 1fr;gap:10px;align-items:center;width:100%;text-align:left;padding:4px 0}
-.week-road-row span{font-size:14px;font-weight:600;color:var(--muted)}
-.week-road-row b{font-size:15px;font-weight:600;min-width:0}
-.week-road-check{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:14px;font-weight:700;color:#f4fffe;background:transparent}
-.week-road-check.on{border-color:var(--done);background:var(--done)}
 .read-stat{margin:0;font-size:14px;font-weight:600;color:var(--ink);line-height:1.4}
 .streak{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
 .streak-n{display:flex;align-items:baseline;gap:8px}
@@ -303,15 +295,6 @@ textarea{min-height:110px;resize:vertical}
 .post-author{display:grid;gap:2px;flex:1;min-width:0}
 .post-reference{color:var(--accent);font-size:14px}
 
-.home-week h3{font-size:18px;margin:0 0 9px}
-.home-week .week-road-list{gap:6px}
-.home-week .week-road-row{min-height:48px;padding:6px 12px;background:var(--surface)}
-.home-week .week-road-row.cur{background:color-mix(in srgb,var(--done) 14%,var(--surface))}
-.home-week .week-road-open{grid-template-columns:4.5em 1fr}
-html[lang=en] .home-week .week-road-open{grid-template-columns:5.6em 1fr}
-.home-week .week-road-row span{color:var(--done);font-size:16px}
-.home-week .week-road-row b{font-size:16px;font-weight:500}
-.home-week .week-road-check:not(.on){border-color:var(--muted);border-width:1px}
 
 .plan-week{padding:12px;color:var(--muted);border-radius:16px}
 .plan-week .row b{margin-right:auto}

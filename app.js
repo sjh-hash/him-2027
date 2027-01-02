@@ -443,42 +443,6 @@
   }
 
 
-  function weekDaysFor(sun) {
-    const [y, m, d] = sun.split("-").map(Number);
-    const sat = dayKey(new Date(y, m - 1, d + 6));
-    return PLAN.days.filter((day) => day.date >= sun && day.date <= sat);
-  }
-
-  function weeklyRows(week) {
-    const today = todayKey();
-    const focus = focusDay().day;
-    const names = S.lang === "en"
-      ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-      : ["주일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
-    return week.length ? `<div class="week-road-list">${week.map((d) => {
-        const [y, m, day] = d.date.split("-").map(Number);
-        const wd = new Date(y, m - 1, day).getDay();
-        const done = isRead(d.id);
-        const cur = d.date === today || (!done && focus && d.id === focus.id);
-        return `<div class="week-road-row${done ? " pass" : ""}${cur ? " cur" : ""}">
-          <button class="week-road-open" data-act="open" data-id="${d.id}">
-            <span>${names[wd]}</span>
-            <b>${esc(passageLabel(d))}</b>
-          </button>
-          <button class="week-road-check${done ? " on" : ""}" data-act="mark-read" data-id="${d.id}" aria-pressed="${done}" aria-label="${done ? t("읽음 취소", "Undo read") : t("읽음으로 표시", "Mark as read")}">${done ? "✓" : ""}</button>
-        </div>`;
-      }).join("")}</div>` : "";
-  }
-
-  function homeWeekHTML() {
-    const week = weekDaysFor(weekSunday(todayKey()));
-    const readings = week.length ? week : weekDaysFor(weekSunday(focusDay().day.date));
-    return `<section class="home-week">
-      <h3>${t("주간 읽기 분량", "This week’s readings")}</h3>
-      ${weeklyRows(readings)}
-    </section>`;
-  }
-
   function focusHTML() {
     const f = focusDay(), d = f.day, done = PLAN.days.filter((x) => isRead(x.id)).length;
     if (f.kind === "done") {
@@ -789,7 +753,6 @@
       </button></div>
     <div class="month-banner"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></div>
     ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
-    ${homeWeekHTML()}
     <blockquote class="verse-day"><p>${esc(verse)}</p><cite>${english ? "Isaiah 40:8 (ESV)" : "이사야 40:8"}</cite></blockquote>
     <dialog id="vision" aria-labelledby="vision-title">${solasHTML()}</dialog>`;
   }
