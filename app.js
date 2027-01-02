@@ -302,7 +302,7 @@
     return roster.people.filter(p => p.receivedAt > (seen[roster.group.code] || 0));
   }
   function updateGroupBadge() {
-    const tab = $('#tabbar [data-v="soon"]');
+    const tab = $('#tabbar [data-v="my"]');
     if (tab) tab.classList.toggle("has-nudge", unreadNudges().length > 0);
   }
   function nudgeInbox() {
@@ -410,18 +410,20 @@
       bindReader(v, d);
     } else {
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
-      v.innerHTML = ({ me: meHTML, setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, settings: settingsHTML }[ui.view] || homeHTML)();
+      const myBack = ui.view === "settings" || (ui.view === "soon" && (listingGroups || !roster?.group));
+      v.innerHTML = (myBack ? '<button class="link group-back" data-act="nav" data-v="my">‹ MY</button>' : "") +
+        ({ my: myHTML, me: meHTML, setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
-    const here = ui.view;
+    const here = ["settings", "soon"].includes(ui.view) ? "my" : ui.view;
     bar.hidden = ui.view === "setup" || ui.view === "login";
-    const tabs = [["home", t("홈", "Home")], ["read", t("성경", "Bible")]];
+    const tabs = [["home", t("홈", "Home")], ["read", t("말씀", "Bible")]];
     if (SHOW_PLAN) tabs.push(["plan", t("통독", "Plan")]);
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
-    tabs.push(["community", t("공동체", "Community")], ["soon", t("그룹", "Group")]);
+    tabs.push(["community", t("공동체", "Community")]);
     if (SHOW_ME) tabs.push(["me", t("나", "Me")]);
-    tabs.push(["settings", t("설정", "Settings")]);
+    tabs.push(["my", "MY"]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
-      `<button data-act="nav" data-v="${k}"${here === k ? ' aria-current="page"' : ""}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
+      `<button data-act="nav" data-v="${k}"${here === k ? ' aria-current="page"' : ""}>${ICONS[k === "my" ? "me" : k]}<span>${l}</span></button>`).join("")}</div>`;
     updateGroupBadge();
   }
 
@@ -772,7 +774,7 @@
 
   let listingGroups = false, pendingSession = null;
   function soonHTML() {
-    const title = `<div class="row"><h2>${t("2027 그룹", "2027 Group")}</h2>
+    const title = `<div class="row"><h2>${t("내 그룹", "My groups")}</h2>
       <button class="link group-info" data-act="group-info" aria-expanded="false" aria-controls="group-help" aria-label="${t("그룹 안내","About groups")}">ⓘ</button></div>
       <section class="soon-card" id="group-help" hidden>
         <h3>${t("그룹에서 무엇을 할 수 있나요?", "What can I do with a group?")}</h3>
@@ -1004,6 +1006,16 @@
         meSection === "friends" ? myFriendsHTML() : meSection === "cards" ? myCardsHTML() : myNotesHTML()}`;
   }
 
+  function myHTML() {
+    return `<h2>MY</h2>
+      <div class="profile my-profile">${avatarHTML(personName(), Auth.user.photo, "lg")}<b>${esc(personName())}</b></div>
+      <section class="my-menu">
+        <button data-act="my-groups">${ICONS.soon}${t("내 그룹", "My groups")}</button>
+        <button data-act="saved" aria-haspopup="dialog">${bookmarkIcon}${t("저장된 말씀", "Saved verses")}</button>
+        <button data-act="nav" data-v="settings">${ICONS.settings}${t("설정", "Settings")}</button>
+      </section>`;
+  }
+
   function settingsHTML() {
     const sampleDay = PLAN.days[0];
     const sample = S.program === "esv" ? "2027 HIM · English Standard Version" : (versesFor(sampleDay)[0] || { text: "" }).text;
@@ -1129,7 +1141,6 @@
     pink: ["분홍", "Pink"], purple: ["보라", "Purple"]
   };
   const bookmarkIcon = '<svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18"><path fill="currentColor" d="M2 1h12v16l-6-4-6 4z"/></svg>';
-  const savedButton = () => `<button class="link saved-btn" data-act="saved">${bookmarkIcon}${t("저장한 말씀", "Saved verses")}</button>`;
   function verseRef(key) {
     const [book, chapter, n] = key.split(":");
     return (S.program === "esv" ? BIB.enn : BIB.kon)[book] + " " + chapter + ":" + n;
@@ -1224,7 +1235,7 @@
   function savedVerses() {
     const entries = Object.entries(marks).filter(([, m]) => m.color || m.bookmark)
       .sort((a, b) => b[1].at - a[1].at);
-    showPanel(t("저장한 말씀", "Saved verses"), entries.length ? entries.map(([key, m]) =>
+    showPanel(t("저장된 말씀", "Saved verses"), entries.length ? entries.map(([key, m]) =>
       `<button class="saved-item" data-act="jump-verse" data-key="${esc(key)}">
         <span data-color="${esc(m.color || "")}">${esc(verseRef(key))}</span>${m.bookmark ? bookmarkIcon : ""} ›</button>`).join("")
       : `<p>${t("아직 저장한 구절이 없습니다.", "No saved verses yet.")}</p>`);
@@ -1289,7 +1300,7 @@
   function readHTML(d) {
     const note = M.notes[d.id] || { text: "" };
     const missing = d.passages.filter((p) => p.missing);
-    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "community" ? t("공동체", "Community") : ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "my" ? "MY" : ui.back === "community" ? t("공동체", "Community") : ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
@@ -1431,10 +1442,10 @@
     ui.targetVerse = null;
     ui.back = "home";
   }
-  function go(view) {
+  function go(view, showGroups = false) {
     if (view === "me" && !SHOW_ME) view = "home";
     if (view === "read" && ui.view === "read" && ui.id === focusDay().day.id) return;
-    if (view === "soon") listingGroups = false;
+    if (view === "soon") listingGroups = showGroups;
     else pendingSession = null;
     if (legacyFlow && view === "community" && !draft) draftRef = ui.view === "read" ? readingReference() : null;
     if (ui.view === view && editingPost) return;
@@ -1570,6 +1581,7 @@
     },
     highlight(el) { updateMark({ color: el.dataset.color }); },
     bookmark() { updateMark({ bookmark: !marks[panel.dataset.key]?.bookmark }); },
+    "my-groups"() { go("soon", true); },
     saved: savedVerses,
     "close-panel"() { panel.close(); },
     "jump-verse"(el) { jumpVerse(el.dataset.key); },

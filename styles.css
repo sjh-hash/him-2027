@@ -388,3 +388,10 @@ textarea{min-height:110px;resize:vertical}
 #session-actions .btn{width:100%;overflow-wrap:anywhere}
 .group-back{align-self:flex-start}
 .group-choice{overflow-wrap:anywhere}
+.tabbar>div.tabs-4{grid-template-columns:repeat(4,1fr)}
+.my-profile{font-size:19px;overflow-wrap:anywhere}
+.my-menu{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.my-menu button{display:flex;align-items:center;gap:14px;width:100%;padding:18px;font-size:16px;font-weight:600}
+.my-menu button+button{border-top:1px solid var(--line)}
+.my-menu svg{width:22px;height:22px;color:var(--accent)}
+.my-menu button::after{content:"›";margin-left:auto;color:var(--accent);font-size:22px;line-height:1}
