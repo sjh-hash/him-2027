@@ -30,6 +30,14 @@ test("questions and replies hide authors and allow only owner deletion", async (
   await call("a",{action:"create",text:"Question"});
   const [q] = (await call("b")).items;
   assert.deepEqual(q,{id:q.id,text:"Question",mine:false});
+  delete process.env.PASTOR_KAKAO_ID;
+  await call("b",{action:"create",text:"Reply"},q.id,403);
+  process.env.PASTOR_KAKAO_ID = "b";
+  await call("a",{action:"create",text:"Fake",canReply:true},q.id,403);
+  stores.groups.setJSON("forum/replies/"+q.id+"/legacy",{owner:"a",text:"Old"});
+  assert.deepEqual((await call("a",null,q.id)).items,[]);
+  assert.equal((await call("a",null,q.id)).canReply,false);
+  assert.equal((await call("b",null,q.id)).canReply,true);
   await call("b",{action:"create",text:"Reply"},q.id);
   const [r] = (await call("a",null,q.id)).items;
   assert.deepEqual(r,{id:r.id,text:"Reply",mine:false});

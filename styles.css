@@ -408,3 +408,5 @@ textarea{min-height:110px;resize:vertical}
 .theme-choice::after{content:"›";margin-left:auto;font-size:22px;color:var(--accent)}
 img.lamb-preview{background:var(--blank);box-shadow:0 0 0 2px var(--line)}
 .notice-author{margin-bottom:8px}
+.invite-code{display:block;margin:20px 0;text-align:center;font-size:24px;letter-spacing:.06em;user-select:all}
+.link[data-act="group-leave"]{color:#b42318}

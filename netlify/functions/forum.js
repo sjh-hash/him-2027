@@ -11,17 +11,23 @@ export default async function forum(req, context, stores) {
   const thread = query.get("thread");
   if (thread !== null && (!valid(thread) || !await read(db, "forum/questions/" + thread)))
     return json({error:"missing"}, 404);
-  const prefix = thread ? "forum/replies/" + thread + "/" : "forum/questions/";
+  const pastorId = process.env.PASTOR_KAKAO_ID?.trim();
+  const canReply = !!pastorId && user.id === pastorId;
+  // Keep legacy anonymous replies separate from verified pastoral answers.
+  const prefix = thread ? "forum/answers/" + thread + "/" : "forum/questions/";
   if (req.method === "POST") {
     if (req.headers.get("content-type")?.split(";")[0] !== "application/json") return json({error:"json"}, 415);
+    if (thread && !canReply) return json({error:"forbidden"}, 403);
     const body = await req.json().catch(() => null);
     if (body?.action === "delete") {
       if (!valid(body.id) || (await read(db, prefix + body.id))?.owner !== user.id)
         return json({error:"missing"}, 404);
       await db.delete(prefix + body.id);
       if (!thread) {
-        const {blobs} = await db.list({prefix:"forum/replies/" + body.id + "/"});
-        await Promise.all(blobs.map(b => db.delete(b.key)));
+        for (const kind of ["answers","replies"]) {
+          const {blobs} = await db.list({prefix:"forum/" + kind + "/" + body.id + "/"});
+          await Promise.all(blobs.map(b => db.delete(b.key)));
+        }
       }
       return json({ok:true});
     }
@@ -40,5 +46,5 @@ export default async function forum(req, context, stores) {
     const item = await read(db, prefix + id);
     return item && {id, text:item.text, mine:item.owner === user.id};
   }));
-  return json({items:items.filter(Boolean), next:ids.length > page.length ? page.at(-1) : null});
+  return json({canReply, items:items.filter(Boolean), next:ids.length > page.length ? page.at(-1) : null});
 }

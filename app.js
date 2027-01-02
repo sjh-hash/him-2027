@@ -837,12 +837,7 @@
       ${streakBoardHTML(members)}
       ${prayerHTML()}
       ${reflectionFeedHTML()}
-      <section class="soon-card group-invite">
-        <h3>${t("그룹 초대 코드", "Invite code")}</h3>
-        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 그룹 멤버에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
-        <div class="row spread"><strong>${esc(displayInvite(roster.group.code))}</strong>
-        <button class="btn" data-act="group-copy">${t("복사", "Copy")}</button></div>
-      </section>
+      <button class="btn group-invite" data-act="group-invite" aria-haspopup="dialog">${t("초대 코드", "Invite code")}</button>
       <div class="row spread">
         <button class="link" data-act="group-refresh">${t("새로고침", "Refresh")}</button>
         <button class="link" data-act="group-leave">${t("그룹 나가기", "Leave group")}</button>
@@ -1037,7 +1032,7 @@
   }
 
   let sharingGroups = false;
-  let forumThread = null, forumItems = [], forumNext = null, forumBusy = false, forumError = false;
+  let canReply = false, forumThread = null, forumItems = [], forumNext = null, forumBusy = false, forumError = false;
   const forumDrafts = new Map();
   const forumKey = () => forumThread?.id || "questions";
 
@@ -1047,20 +1042,20 @@
   }
   function forumHTML() {
     const reply = !!forumThread;
-    const label = reply ? t("익명 답변","Anonymous reply") : t("익명 질문","Anonymous question");
+    const label = reply ? t("목사님 답변","Pastor’s answer") : t("익명 질문","Anonymous question");
     return `${reply ? `<button class="link group-back" data-act="forum-back">‹ ${t("질문 목록","All questions")}</button>
       <article class="soon-card forum-item"><b>${t("익명 질문","Anonymous question")}</b><p>${esc(forumThread.text)}</p></article>` : `<article>${leaderNotice()}</article>`}
-      <section class="soon-card">
+      ${!reply || canReply ? `<section class="soon-card">
         <label for="forum-text"><b>${label}</b></label>
-        <span class="sub">${t("모든 회원이 볼 수 있어요. 이름과 프로필 사진은 표시되지 않아요.", "All members can read this. Your name and photo stay hidden.")}</span>
+        <span class="sub">${reply ? t("목사님 답변으로 모든 회원에게 공개됩니다.", "All members will see this as the pastor’s answer.") : t("모든 회원이 볼 수 있어요. 이름과 프로필 사진은 표시되지 않아요.", "All members can read this. Your name and photo stay hidden.")}</span>
         <textarea id="forum-text" maxlength="1500" placeholder="${reply ? t("답변을 적어 주세요.","Write a reply") : t("말씀을 읽으며 궁금했던 점이 있나요?", "What questions came up as you read?")}">${esc(forumDrafts.get(forumKey()) || "")}</textarea>
-        <button class="btn primary" data-act="forum-send" ${forumBusy ? "disabled" : ""}>${reply ? t("익명으로 답변하기","Reply anonymously") : t("익명으로 질문하기","Ask anonymously")}</button>
-      </section>
+        <button class="btn primary" data-act="forum-send" ${forumBusy ? "disabled" : ""}>${reply ? t("답변 등록","Post answer") : t("익명으로 질문하기","Ask anonymously")}</button>
+      </section>` : ""}
       ${forumItems.map(item => `<article class="soon-card forum-item">
-        <div class="row spread"><span class="sub">${item.mine ? t("나 · 익명","You · Anonymous") : t("익명","Anonymous")}</span>
+        <div class="row spread"><span class="sub">${reply ? label : item.mine ? t("나 · 익명","You · Anonymous") : t("익명","Anonymous")}</span>
         ${item.mine ? `<button class="link" data-act="forum-delete" data-id="${item.id}" ${forumBusy ? "disabled" : ""}>${t("삭제","Delete")}</button>` : ""}</div>
         <p>${esc(item.text)}</p>
-        ${reply ? "" : `<button class="link group-back" data-act="forum-thread" data-id="${item.id}">${t("답변 보기 · 작성하기","View or write replies")} ›</button>`}
+        ${reply ? "" : `<button class="link group-back" data-act="forum-thread" data-id="${item.id}">${t("목사님 답변 보기","View pastor’s answer")} ›</button>`}
       </article>`).join("")}
       ${forumBusy ? `<span role="status">${t("불러오는 중…","Loading…")}</span>` :
         forumError ? `<button class="btn" data-act="forum-refresh">${t("다시 불러오기","Reload")}</button>` :
@@ -1087,6 +1082,7 @@
       const response = await fetch(url, {cache:"no-store"});
       if (!response.ok) throw new Error();
       const data = await response.json();
+      canReply = data.canReply === true;
       forumItems = more ? forumItems.concat(data.items) : data.items;
       forumNext = data.next;
     } catch {
@@ -1097,12 +1093,13 @@
       if (ui.view === "forum") {
         const focus = document.activeElement === $("#forum-text");
         render();
-        if (focus) $("#forum-text").focus({preventScroll:true});
+        if (focus) $("#forum-text")?.focus({preventScroll:true});
       }
     }
   }
   function openForum(thread = null) {
     if (forumBusy) return;
+    canReply = false;
     forumThread = thread;
     forumItems = [];
     forumNext = null;
@@ -1776,6 +1773,12 @@
       if (confirm(t("그룹에서 나갈까요? 개인 통독 기록은 유지됩니다.", "Leave this group? Your reading progress will be saved."))) {
         refreshGroup({ action: "leave", code: roster.group.code });
       }
+    },
+    "group-invite"() {
+      showPanel(t("그룹 초대 코드", "Group invite code"), `
+        <strong class="invite-code">${esc(displayInvite(roster.group.code))}</strong>
+        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 그룹 멤버에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
+        <button class="btn primary" data-act="group-copy">${t("복사", "Copy")}</button>`);
     },
     async "group-copy"(el) {
       const code = displayInvite(roster.group.code);
