@@ -197,7 +197,6 @@ textarea{min-height:110px;resize:vertical}
 .journal-today textarea,.journal-entry textarea{min-height:120px}
 .journal-entry p{font-family:"Noto Serif KR","Apple SD Gothic Neo",serif;font-size:calc(16.5px*var(--fs));line-height:1.75}
 .journal-feed{gap:10px}
-.reflect{display:flex;flex-direction:column;gap:10px;padding-top:8px}
 .event{display:flex;gap:10px;align-items:baseline;padding:12px 14px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--almost) 10%,var(--surface))}
 .event b{font-variant-numeric:tabular-nums}
 .hint-txt{user-select:none}
@@ -321,3 +320,29 @@ html[lang=en] .home-week .week-road-open{grid-template-columns:5.6em 1fr}
 .home-week .week-road-row span{color:var(--done);font-size:16px}
 .home-week .week-road-row b{font-size:16px;font-weight:500}
 .home-week .week-road-check:not(.on){border-color:var(--muted);border-width:1px}
+.verse-text.is-selected span{text-decoration:underline dotted currentColor 2px;text-underline-offset:.24em;text-decoration-skip-ink:none}
+#verse-panel[data-edge="top"]{margin-block:4dvh auto}
+#verse-panel[data-edge="bottom"]{margin-block:auto 4dvh}
+
+.home-week h3,.week-videos h4{margin:0}
+.home-week .road-prog{margin-top:6px;gap:6px}
+.home-week progress{width:100%;height:10px;accent-color:var(--done)}
+.week-nav{margin:6px 0}
+.week-nav button{min-width:42px;min-height:42px;color:var(--accent)}
+.week-nav button[aria-label]{font-size:24px}
+.week-nav button:disabled{opacity:.3}
+.week-videos{display:grid;gap:8px;margin-top:16px}
+.month-banner{width:100%}
+#reading-calendar{width:min(96vw,1120px);max-width:none;max-height:94dvh;background:var(--surface);color:var(--ink);border:0;padding:12px;border-radius:16px}
+#reading-calendar::backdrop{background:#102b32b3}
+.calendar-sheet{margin-top:10px;overflow:auto;max-height:calc(94dvh - 90px)}
+.calendar-sheet img{display:block;width:100%;min-width:740px;max-width:none}
+body:has(#reading-calendar[open]){overflow:hidden}
+
+.plan-months{display:grid;gap:10px}
+.plan-months details{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:0 14px}
+.plan-months summary{font-weight:600;cursor:pointer;padding:14px 0}
+.plan-months small,.week-road-open small{color:var(--accent);font-size:13px}
+.plan-months summary small{float:right}
+.plan-day{display:grid;grid-template-columns:48px 1fr auto;gap:8px;text-align:left;align-items:center;width:100%;padding:13px 0;border-top:1px solid var(--line)}
+.plan-day b{color:var(--muted)}
