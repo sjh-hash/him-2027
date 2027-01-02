@@ -439,7 +439,7 @@
 
   const seg = (act, curv, opts) => `<div class="seg wide" role="group">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${curv === v}">${l}</button>`).join("")}</div>`;
   const progOpts = (act, curv) => `<div class="opts">${PROGRAMS.map((x) => `<button class="opt" data-act="${act}" data-v="${x.id}" aria-pressed="${curv === x.id}"><span>${esc(x.name)}</span>${curv === x.id ? "<b>✓</b>" : ""}</button>`).join("")}</div>`;
-  const mark = () => `<img class="mark" src="lamb.png" alt="">`;
+  const mark = (src = "lamb.png") => `<img class="mark" src="${src}" alt="">`;
   const ICO = {
     linktree: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#43e660"/><path fill="#1a1a1a" d="M12 3.6 14.3 7H13v2.1h3.1l1.7-2.7 1.4.9-2.3 3.7H13.2V13h3.7v1.8h-3.7V20h-2.4v-5.2H7.1V13h3.7v-2H7.1L4.8 7.3l1.4-.9 1.7 2.7H11V7H9.7L12 3.6z"/></svg>',
     kakao: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#FEE500"/><path fill="#3C1E1E" d="M12 5.1c-3.8 0-6.9 2.45-6.9 5.47 0 1.9 1.22 3.57 3.08 4.55l-.78 2.86c-.07.25.2.45.42.31l3.28-2.16c.29.04.59.06.9.06 3.8 0 6.9-2.45 6.9-5.47S15.8 5.1 12 5.1z"/></svg>',
@@ -921,7 +921,7 @@
     const verse = english
       ? "The grass withers, the flower fades, but the word of our God will stand forever."
       : BIB.ko[22][39][7];
-    return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div>
+    return `<div class="hero compact">${mark(`icons/${pad(month)}-192.png`)}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div>
       <span class="home-actions">
       <button class="group-info" data-act="home-info" aria-label="${t("안내", "Info")}" aria-haspopup="dialog">${ICONS.info}</button>
       <button class="vision-star" data-act="vision" aria-label="HIM Vision" aria-haspopup="dialog" title="HIM Vision">
