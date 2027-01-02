@@ -526,46 +526,38 @@
         <span class="sub">${t("공동체로 공유한 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
       </section>`;
   }
-  let globalBoard = null;
   async function loadGlobalBoard() {
-    const request = globalBoard = { loading: true };
-    render();
+    const dialog = $("#streak-dialog");
+    dialog.innerHTML = `<div class="soon-card">
+      <div class="row spread"><h3 id="streak-title">${t("공동체 연속 읽기 순위", "Global streak leaderboard")}</h3>
+      <form method="dialog"><button class="link" aria-label="${t("닫기","Close")}">✕</button></form></div>
+      <div role="status">${t("불러오는 중…","Loading…")}</div></div>`;
+    if (!dialog.open) dialog.showModal();
+    const content = dialog.querySelector("[role=status]");
     try {
       const response = await fetch("/api/leaderboard", { cache: "no-store" });
       if (!response.ok) throw new Error();
-      request.people = (await response.json()).people;
-    } catch {
-      request.error = true;
-    }
-    request.loading = false;
-    if (request === globalBoard && ui.view === "community") render();
-  }
-
-  function globalBoardHTML() {
-    const toggle = `<button class="row spread board-toggle" data-act="global-board" aria-expanded="${!!globalBoard}">
-      <b>${t("공동체 연속 읽기 순위", "Global streak leaderboard")}</b><span aria-hidden="true">${globalBoard ? "−" : "+"}</span></button>`;
-    let body = "";
-    if (globalBoard?.loading) body = `<span role="status">${t("불러오는 중…","Loading…")}</span>`;
-    else if (globalBoard?.error) body = `<button class="link" data-act="board-retry">${t("다시 불러오기","Retry")}</button>`;
-    else if (globalBoard) {
+      const globalBoard = await response.json();
+      if (!dialog.open || !content.isConnected) return;
       const people = globalBoard.people.filter(p => !p.me);
       people.push({ name: personName(), photo: Auth.user.photo, me: true, streak: streak() });
       people.sort((a,b) => b.streak - a.streak || a.name.localeCompare(b.name, S.lang || "ko"));
       let rank = 1;
-      body = `<span class="sub">${t("그룹 가입 여부와 관계없이 모든 회원의 연속 읽기 기록을 보여 줍니다.", "All members are included, with or without a group.")}</span>
+      content.innerHTML = `<span class="sub">${t("그룹 가입 여부와 관계없이 모든 회원의 연속 읽기 기록을 보여 줍니다.", "All members are included, with or without a group.")}</span>
         <ol class="ranks global-ranks">${people.map((p,i) => {
           if (i && people[i-1].streak !== p.streak) rank = i + 1;
           return `<li class="${rank === 1 && p.streak ? "lead" : ""}"><span>${rank}</span>${avatarHTML(p.name,p.photo)}
             <b>${esc(p.name)}${p.me && p.name !== t("나","You") ? t(" · 나"," · You") : ""}</b><em>${p.streak}${t("일","d")}</em></li>`;
         }).join("")}</ol>`;
+    } catch {
+      content.innerHTML = `<button class="link" data-act="board-retry">${t("다시 불러오기","Retry")}</button>`;
     }
-    return `<section class="soon-card">${toggle}${body}</section>`;
   }
 
   function communityHTML() {
     return `<div class="row spread"><h2>${t("공동체", "Community")}</h2>
-      <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button></div>
-      ${globalBoardHTML()}
+      <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button>
+      <button class="streak-button" data-act="global-board" aria-haspopup="dialog" aria-label="${t("공동체 연속 읽기 순위","Global streak leaderboard")}">🔥</button></div>
       ${legacyFlow ? composerHTML() : `<button class="btn primary" data-act="open" ${editingPost || posting ? "disabled" : ""} data-id="${focusDay().day.id}">${t("말씀 읽고 묵상 남기기", "Read and reflect")} ›</button>`}
       ${feed.unlocked === false ? `<section class="soon-card" role="status">
         <h3>🔒 ${t("오늘의 묵상을 먼저 남겨 주세요", "Share your reflection first")}</h3>
@@ -1185,7 +1177,6 @@
     if (ui.view === "community" && view === "community" && editingPost) return;
     if (ui.view === "community" && view !== "community") {
       editingPost = null;
-      globalBoard = null;
       ++feedRequest;
       feed = { posts: [] };
       audience = "private";
@@ -1284,13 +1275,9 @@
         toast(t("그룹 코드를 복사했습니다.", "Invite code copied."));
       } catch { prompt(t("그룹 코드", "Invite code"), code); }
     },
-    "global-board"() {
-      if (!globalBoard) return loadGlobalBoard();
-      globalBoard = null;
-      render();
-    },
+    "global-board": loadGlobalBoard,
     "board-retry": loadGlobalBoard,
-    "feed-refresh"() { if (globalBoard) loadGlobalBoard(); loadFeed(); },
+    "feed-refresh"() { loadFeed(); },
     "feed-more"() { loadFeed(true); },
     publish() {
       if (ui.view === "read") {
@@ -1342,7 +1329,6 @@
       clearTimeout(syncTimer);
       await syncProgress().catch(() => {});
       await Auth.logout();
-      globalBoard = null;
       ++feedRequest;
       feed = { posts: [] };
       draft = "";
@@ -1387,7 +1373,6 @@
       if (!legacyFlow) audience = "private";
       if (ui.view === "community") {
         if (editingPost || posting) return;
-        globalBoard = null;
         ++feedRequest;
         ui.back = "community";
       }
