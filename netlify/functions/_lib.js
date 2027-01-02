@@ -133,12 +133,7 @@ export function cleanMeta(meta) {
   const shared = {};
   Object.keys(src.shared || {}).forEach((id) => { if (src.shared[id]) shared[id] = true; });
   const days = Array.isArray(src.days) ? src.days.map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 400) : [];
-  const chapters = {};
-  for (const [id, indices] of Object.entries(src.chapters || {})) {
-    if (!/^2027-\d{2}-\d{2}$/.test(id) || !Array.isArray(indices)) continue;
-    chapters[id] = [...new Set(indices.filter(i => Number.isInteger(i) && i >= 0 && i < 150))];
-  }
-  return { days, read, notes, shared, chapters };
+  return { days, read, notes, shared };
 }
 
 export function cleanSettings(settings) {

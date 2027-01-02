@@ -62,11 +62,7 @@
       if (!cur || (+next.at || 0) >= (+cur.at || 0)) notes[id] = next;
     });
     const days = Array.from(new Set([].concat(a.days || [], b.days || [])));
-    const chapters = { ...a.chapters };
-    for (const [id, indices] of Object.entries(b.chapters || {})) {
-      chapters[id] = [...new Set([...(chapters[id] || []), ...indices])];
-    }
-    return { days, read, notes, shared, chapters };
+    return { days, read, notes, shared };
   }
   async function pullProgress() {
     const remote = await Auth.loadProgress();
@@ -366,7 +362,6 @@
   }
 
   const ICONS = {
-    plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg>',
     journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4" stroke-linecap="round"/></svg>',
     community: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>',
@@ -395,7 +390,7 @@
     } else {
       if (ui.view === "login") ui.view = S.onboarded && S.program ? "home" : "setup";
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
-      v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
+      v.innerHTML = ({ setup: setupHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
     v.querySelectorAll("[data-esv-verse]").forEach(node => {
       const details = node.closest("details");
@@ -414,7 +409,7 @@
     });
     const here = ui.view === "read" ? ui.back : ui.view;
     bar.hidden = ui.view === "setup" || ui.view === "login";
-    const tabs = [["home", t("홈", "Home")], ["plan", t("플랜", "Plan")]];
+    const tabs = [["home", t("홈", "Home")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
     tabs.push(["community", t("커뮤니티", "Community")], ["soon", t("그룹", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
@@ -497,57 +492,19 @@
         return `<div class="week-road-row${done ? " pass" : ""}${cur ? " cur" : ""}">
           <button class="week-road-open" data-act="open" data-id="${d.id}">
             <span>${names[wd]}</span>
-            <b>${esc(passageLabel(d))}${!done && chapterStatus(d) ? ` <small>${chapterStatus(d)}</small>` : ""}</b>
+            <b>${esc(passageLabel(d))}</b>
           </button>
           <button class="week-road-check${done ? " on" : ""}" data-act="mark-read" data-id="${d.id}" aria-pressed="${done}" aria-label="${done ? t("읽음 취소", "Undo read") : t("읽음으로 표시", "Mark as read")}">${done ? "✓" : ""}</button>
         </div>`;
       }).join("")}</div>` : "";
   }
 
-  const readingWeeks = [...new Set(PLAN.days.map(d => weekSunday(d.date)))];
-  const calendar = $("#reading-calendar");
-  function showCalendar(month) {
-    const title = monthName(month) + " 2027";
-    calendar.innerHTML = `<div class="row spread">
-      <button class="btn" data-act="calendar" data-month="${month === 1 ? 12 : month - 1}" aria-label="${t("지난달", "Previous month")}">‹</button>
-      <b id="calendar-title">${esc(title)}</b>
-      <button class="btn" data-act="calendar" data-month="${month === 12 ? 1 : month + 1}" aria-label="${t("다음 달", "Next month")}">›</button>
-      <button class="link" data-act="calendar-close">${t("닫기", "Close")}</button>
-    </div>
-    <div class="calendar-sheet"><img src="${calSrc(month)}" alt="${esc(title)} ${t("읽기 달력", "reading calendar")}"></div>`;
-    if (!calendar.open) calendar.showModal();
-  }
-
   function homeWeekHTML() {
-    const current = weekSunday(todayKey());
-    const base = readingWeeks.includes(current) ? current : weekSunday(focusDay().day.date);
-    const sun = ui.week || base;
-    const index = readingWeeks.indexOf(sun);
-    const readings = weekDaysFor(sun);
-    const videos = (VIDEOS.weeks[sun] || []).map(id => VIDEOS.all.find(v => v.id === id)).filter(Boolean);
-    const done = PLAN.days.filter(d => isRead(d.id)).length;
-    const total = PLAN.days.length;
-    const progress = PLAN.days.reduce((sum, day) => {
-      const count = M.chapters?.[day.id]?.length;
-      return sum + (isRead(day.id) ? 1 : count ? count / chaptersFor(day).length : 0);
-    }, 0);
+    const week = weekDaysFor(weekSunday(todayKey()));
+    const readings = week.length ? week : weekDaysFor(weekSunday(focusDay().day.date));
     return `<section class="home-week">
-      <div class="row spread">
-        <h3>${t("주간 읽기 분량", "Weekly readings")}</h3>
-        <button class="link" data-act="calendar" data-month="${Number(sun.slice(5, 7))}">${t("달력 보기", "Calendar")}</button>
-      </div>
-      <div class="road-prog">
-        <span class="sub">${t("전체 진행률", "Overall progress")} · ${done} / ${total}</span>
-        <progress value="${progress}" max="${total}" aria-label="${t("전체 진행률", "Overall progress")}"></progress>
-      </div>
-      <div class="row spread week-nav">
-        <button data-act="week" data-week="${readingWeeks[index-1] || ""}" ${index === 0 ? "disabled" : ""} aria-label="${t("지난주", "Previous week")}">‹</button>
-        <b>${md(sun)} – ${md(readings.at(-1).date)}</b>
-        ${sun !== base ? `<button class="link" data-act="week" data-week="">${t("이번 주", "This week")}</button>` : ""}
-        <button data-act="week" data-week="${readingWeeks[index+1] || ""}" ${index === readingWeeks.length-1 ? "disabled" : ""} aria-label="${t("다음 주", "Next week")}">›</button>
-      </div>
+      <h3>${t("주간 읽기 분량", "This week’s readings")}</h3>
       ${weeklyRows(readings)}
-      ${videos.length ? `<div class="week-videos"><h4>${t("리딩지저스 예습 영상", "Reading Jesus previews")}</h4>${videos.map(videoLinkHTML).join("")}</div>` : ""}
     </section>`;
   }
 
@@ -776,7 +733,7 @@
       "Soli Deo Gloria": t("오직 하나님께 영광", "Glory to God alone")
     };
     return `<section class="solas">
-      <h2>HIM Vision</h2>
+      <h2>${t("다섯 가지 솔라", "The Five Solas")}</h2>
       ${Object.entries(meanings).map(([motto, meaning]) => `<details>
         <summary><b lang="la">${motto}</b><span>${meaning}</span></summary>
         <ul>${THEMES.filter(th => th.motto === motto).map(th => `<li>${S.program === "esv"
@@ -793,7 +750,7 @@
       ? "The grass withers, the flower fades, but the word of our God will stand forever."
       : BIB.ko[22][39][7];
     return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
-    <button class="month-banner" data-act="calendar" data-month="${month}" aria-label="${t("달력 보기", "Calendar")}"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></button>
+    <div class="month-banner"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></div>
     ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
     ${homeWeekHTML()}
     <blockquote class="verse-day"><p>${esc(verse)}</p><cite>${english ? "Isaiah 40:8 (ESV)" : "이사야 40:8"}</cite></blockquote>
@@ -875,61 +832,6 @@
     }
   }
 
-  function chapterStatus(day) {
-    if (isRead(day.id)) return t("읽음", "Read");
-    const count = M.chapters?.[day.id]?.length || 0;
-    const total = chaptersFor(day).length;
-    return count ? count + "/" + total + t("장", " chapters") : "";
-  }
-
-  function planHTML() {
-    const today = todayKey();
-    return `<div class="row spread"><h2>${t("플랜", "Plan")}</h2>${savedButton()}</div>
-      ${homeWeekHTML()}
-      <section class="plan-months">
-        ${MONTHS.map((_, i) => {
-          const days = PLAN.days.filter(d => Number(d.date.slice(5, 7)) === i + 1);
-          const done = days.filter(d => isRead(d.id)).length;
-          return `<details ${i + 1 === Number((ui.week || focusDay().day.date).slice(5, 7)) ? "open" : ""}>
-            <summary>${monthName(i + 1)} <small>${done} / ${days.length}</small></summary>
-            <button class="link" data-act="calendar" data-month="${i+1}">${t("달력 보기", "Calendar")} ›</button>
-            ${days.map(d => `<button class="plan-day" data-act="open" data-id="${d.id}">
-              <b>${md(d.date)}</b><span>${esc(passageLabel(d))}</span>
-              <small>${isRead(d.id) ? "✓ " : ""}${chapterStatus(d) || (d.date === today ? t("오늘", "Today") : "")}</small>
-            </button>`).join("")}
-          </details>`;
-        }).join("")}
-      </section>`;
-  }
-
-  function recordChapter() {
-    if (ui.view !== "read" || isRead(ui.id) || panel.open || document.hidden) return;
-    const last = $(".chapter-page .verses .verse:last-child");
-    if (!last || last.getBoundingClientRect().bottom > $("#tabbar").getBoundingClientRect().top + 1) return;
-    const day = dayById(ui.id);
-    M.chapters ||= {};
-    const completed = M.chapters[day.id] ||= [];
-    if (completed.includes(ui.chapter)) return;
-    completed.push(ui.chapter);
-    if (completed.length === chaptersFor(day).length) {
-      M.read[day.id] = true;
-      markActive();
-      const button = $('.chapter-page ~ [data-act="mark-read"]');
-      button.textContent = t("읽음 취소", "Undo read");
-      button.setAttribute("aria-pressed", "true");
-      toast(t("오늘 분량을 다 읽었어요!", "Reading completed!"));
-    }
-    saveM();
-    document.querySelectorAll(".reading-status").forEach(el => { el.textContent = chapterStatus(day); });
-  }
-
-  let previousY = 0;
-  window.addEventListener("scroll", () => {
-    const down = scrollY > previousY;
-    previousY = scrollY;
-    if (down) recordChapter();
-  }, {passive:true});
-
   function turnChapter(delta) {
     const day = dayById(ui.id);
     const next = ui.chapter + delta;
@@ -937,14 +839,12 @@
     sayStop();
     stopEsvAudio();
     ui.targetVerse = null;
-    if (delta > 0) recordChapter();
     ui.chapter = next;
     const page = $(".chapter-page");
     page.innerHTML = chapterHTML(day);
     bindReader(page, day);
     page.focus({ preventScroll: true });
     page.scrollIntoView({ block: "start" });
-    previousY = scrollY;
   }
 
   function bindReader(root, day) {
@@ -1004,16 +904,7 @@
       <button class="link" data-act="close-panel">${t("닫기", "Close")}</button></div>${content}`;
     if (!panel.open) panel.showModal();
   }
-  panel.addEventListener("close", () => {
-    if (panel.open) return;
-    document.querySelector(".verse-text.is-selected")?.classList.remove("is-selected");
-    delete panel.dataset.edge;
-  });
-  function editVerse(button) {
-    const key = button.dataset.key;
-    button.classList.add("is-selected");
-    const rect = button.getBoundingClientRect();
-    panel.dataset.edge = rect.top + rect.height / 2 < innerHeight / 2 ? "bottom" : "top";
+  function editVerse(key) {
     const mark = marks[key] || {};
     panel.dataset.key = key;
     showPanel(verseRef(key), `<div class="swatches">${Object.entries(colors).map(([color, label]) =>
@@ -1059,14 +950,19 @@
     const day = PLAN.days.find(d => d.id === ui.id && d.passages.some(matches)) ||
       PLAN.days.find(d => d.passages.some(matches));
     if (!day) return;
+    const draft = $("#note")?.value;
+    if (draft !== undefined && day.id !== ui.id && draft !== (M.notes[ui.id]?.text || "") &&
+        !confirm(t("저장하지 않은 묵상을 버리고 이동할까요?", "Discard your unsaved reflection and open this verse?"))) return;
     panel.close();
     sayStop();
     if (ui.view !== "read") ui.back = ui.view;
+    const sameDay = ui.id === day.id;
     ui.id = day.id;
     ui.view = "read";
     ui.chapter = chaptersFor(day).findIndex(matches);
     ui.targetVerse = key;
     render();
+    if (sameDay && draft !== undefined) $("#note").value = draft;
   }
 
   function chapterHTML(d) {
@@ -1097,19 +993,28 @@
   }
 
   function readHTML(d) {
+    const note = M.notes[d.id] || { text: "" };
     const missing = d.passages.filter((p) => p.missing);
     const idx = PLAN.days.indexOf(d);
     const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
-    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("플랜", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
-    <span class="sub reading-status" aria-live="polite">${chapterStatus(d) || t("각 장을 끝까지 읽으면 자동으로 기록됩니다.", "Reach the end of each chapter to save progress.")}</span></header>
+    <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
     <button class="btn ccm${ccm.on ? " on" : ""}" data-act="ccm">${ccmBtnHTML()}</button>
     ${missing.length ? `<p class="tip">${t("계획표에는 " + missing.map((p) => p.ko).join(", ") + "로 적혀 있지만, 레위기는 27장까지입니다. 이 범위의 본문은 없습니다.", "The plan lists " + missing.map((p) => p.en).join(", ") + ", but Leviticus ends at chapter 27. There is no text for that range.")}</p>` : ""}
     <span class="sub center">${t("구절을 눌러 형광펜이나 북마크를 추가하세요.", "Tap a verse to highlight or bookmark it.")}</span>
     <section class="chapter-page" tabindex="-1">${chapterHTML(d)}</section>
-    <span class="sub center reading-status" role="status">${chapterStatus(d)}</span>
-    <button class="btn primary" data-act="mark-read" data-id="${d.id}" aria-pressed="${isRead(d.id)}">${isRead(d.id) ? t("읽음 취소", "Undo read") : t("읽음으로 표시", "Mark as read")}</button>
+    <section class="reflect">
+      <label>${t("마음에 남은 한 줄", "One line that stayed with you")}
+        <textarea id="note" maxlength="280" placeholder="${t("개인 묵상 적어 주세요", "Write your personal reflection")}">${esc(note.text || "")}</textarea>
+      </label>
+      <div class="row">
+        <button class="btn primary" data-act="finish">${isRead(d.id) ? t("묵상 저장", "Save reflection") : t("읽음으로 표시", "Mark as read")}</button>
+        ${isRead(d.id) ? `<button class="btn" data-act="unread">${t("읽음 취소", "Undo read")}</button>` : ""}
+      </div>
+      <button class="link" data-act="share-note">${t("커뮤니티에 묵상 공유하기", "Share reflection in Community")} ›</button>
+    </section>
     <div class="row spread">
       ${prev ? `<button class="link" data-act="open" data-id="${prev.id}">‹ ${md(prev.date)}</button>` : "<span></span>"}
       ${next ? `<button class="link" data-act="open" data-id="${next.id}">${md(next.date)} ›</button>` : "<span></span>"}
@@ -1248,7 +1153,7 @@
   }
   function noteCount() { return savedNotes().length; }
   function saveNote(id, sel) {
-    const box = $(sel);
+    const box = $(sel || "#note");
     const text = box ? box.value.trim() : "";
     if (text) M.notes[id] = { text, name: S.name || "", at: Date.now() };
     else if (M.notes[id] && M.notes[id].text) {
@@ -1299,7 +1204,7 @@
       catch { roster.people.forEach(p => { p.receivedAt = 0; }); }
       render();
     },
-    annotate(el) { editVerse(el); },
+    annotate(el) { editVerse(el.dataset.key); },
     highlight(el) { updateMark({ color: el.dataset.color }); },
     bookmark() { updateMark({ bookmark: !marks[panel.dataset.key]?.bookmark }); },
     saved: savedVerses,
@@ -1352,6 +1257,16 @@
     "post-delete"(el) {
       if (confirm(t("이 게시글을 삭제할까요?", "Delete this post?"))) changePost({action:"delete", id:el.dataset.id});
     },
+    "share-note"() {
+      const text = $("#note").value.trim();
+      if (!text) return $("#note").focus();
+      if (posting || (draft && draft !== text && !confirm(t("작성 중인 글을 바꿀까요?", "Replace your draft?")))) return;
+      saveNote(ui.id);
+      draftRef = readingReference();
+      draft = text;
+      audience = "private";
+      go("community");
+    },
     nav(el) { if (!Auth.user) return; go(el.dataset.v); },
     "kakao-login"() {
       if (!Auth.login()) toast(t("카카오 로그인을 아직 연결하지 못했습니다.", "Kakao login is not connected yet."));
@@ -1390,19 +1305,16 @@
     "set-prog"(el) { S.program = el.dataset.v; saveS(); render(); toast(t(programName(S.program) + "로 바꿨습니다.", "Switched to " + programName(S.program) + ".")); },
     "prog-menu"() { progMenu($(".pp .menu").hidden); },
     "prog-switch"(el) {
+      const draft = $("#note").value;
       sayStop();
       S.program = el.dataset.v;
       saveS();
       render();
+      $("#note").value = draft;
     },
     open(el) {
-      if (ui.view === "home" || ui.view === "plan" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
-      ui.id = el.dataset.id;
-      const completed = M.chapters?.[ui.id] || [];
-      ui.chapter = isRead(ui.id) ? 0 : Math.max(0, chaptersFor(dayById(ui.id)).findIndex((_, i) => !completed.includes(i)));
-      ui.view = "read";
-      render();
-      window.scrollTo(0, 0);
+      if (ui.view === "home" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
+      ui.view = "read"; ui.chapter = 0; ui.id = el.dataset.id; render(); window.scrollTo(0, 0);
     },
     "journal-save"() {
       const d = focusDay().day;
@@ -1429,15 +1341,28 @@
       render();
       celebrate(t("묵상을 남겼습니다!", "Reflection saved!"));
     },
+    "note-edit"(el) {
+      ui.back = "journal";
+      ui.view = "read"; ui.chapter = 0; ui.id = el.dataset.id; render();
+      const box = $("#note");
+      if (box) { box.focus(); box.scrollIntoView({ block: "center" }); }
+    },
     "export-notes"() { exportNotes(); },
     back() { go(ui.back || "home"); },
-    week(el) { ui.week = el.dataset.week; render(); },
-    calendar(el) { showCalendar(Number(el.dataset.month)); },
-    "calendar-close"() { calendar.close(); },
+    finish() {
+      const id = ui.id;
+      const had = !!(M.notes[id] && M.notes[id].text);
+      const logged = saveNote(id);
+      const cleared = had && !logged;
+      if (!M.read[id]) { M.read[id] = true; markActive(); saveM(); if (!logged) toast(cleared ? t("묵상을 비웠습니다.", "Reflection cleared.") : t("오늘 읽기를 기록했습니다.", "Reading saved.")); }
+      else { saveM(); if (!logged) toast(cleared ? t("묵상을 비웠습니다.", "Reflection cleared.") : t("묵상을 저장했습니다.", "Reflection saved.")); }
+      render();
+      if (logged) celebrate(t("묵상을 남겼습니다!", "Reflection saved!"));
+    },
+    unread() { delete M.read[ui.id]; saveM(); render(); },
     "mark-read"(el) {
       const id = el.dataset.id;
       if (!id) return;
-      if (M.chapters) delete M.chapters[id];
       if (M.read[id]) delete M.read[id];
       else { M.read[id] = true; markActive(); }
       saveM();
@@ -1498,6 +1423,11 @@
       field.setSelectionRange(cursor, cursor);
       return;
     }
+    if (e.target.id !== "note" || ui.view !== "read" || !ui.id) return;
+    if (e.target.value.trim()) return;
+    if (!M.notes[ui.id]) return;
+    delete M.notes[ui.id];
+    saveM();
   });
 
   async function boot() {
