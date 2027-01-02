@@ -367,3 +367,4 @@ textarea{min-height:110px;resize:vertical}
 .lamb-preview{width:44px;height:44px;border-radius:50%;background:var(--portrait),var(--paper-edge);box-shadow:0 0 0 2px var(--paper-edge)}
 .tabbar .tabs-7 button{min-width:0;overflow-wrap:anywhere}
 @media(max-width:390px){.tabbar>div.tabs-7 button{font-size:9px}.seg.wide button{padding-inline:5px}}
+.btn[data-act="mark-read"]{background:var(--done);border-color:var(--done);color:white}

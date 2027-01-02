@@ -4,14 +4,14 @@ const read = (store, key) => store.get(key, { type: "json" });
 const keys = async (store, prefix) => (await store.list({ prefix })).blobs.map(b => b.key.slice(prefix.length));
 
 // Page through old posts without changing the daily Community feed or its unlock rule.
-async function archive(store, before, id) {
+async function archive(store, before, id, code) {
   const all = (await keys(store, "reflections/")).filter(k => !before || k < before).sort().reverse();
   const page = all.slice(0, 60);
   const posts = [];
   for (let i = 0; i < page.length; i += 12) {
     const batch = await Promise.all(page.slice(i, i + 12).map(k => read(store, "reflections/" + k)));
-    for (const p of batch) {
-      if (p?.author === id) posts.push({ text:p.text, reference:p.reference, at:p.at, visibility:p.visibility });
+    for (const [j,p] of batch.entries()) {
+      if (p?.author === id) posts.push({ id:page[i+j], previousGroup:p.visibility === "group" && p.code !== code, text:p.text, reference:p.reference, at:p.at, visibility:p.visibility });
     }
   }
   return json({ posts, next:all.length > page.length ? page.at(-1) : null });
@@ -45,8 +45,8 @@ export default async function profile(req, context, stores) {
   const themeKey = "theme/" + id;
   if (req.method === "GET" && query.has("theme")) return json({month:await read(store,themeKey) || 0});
   const groups = stores?.groups ?? groupStore();
-  if (req.method === "GET" && query.has("archive")) return archive(groups,query.get("before"),id);
   const member = await read(groups,"membership/" + id);
+  if (req.method === "GET" && query.has("archive")) return archive(groups,query.get("before"),id,member?.code);
   if (req.method === "POST") {
     if (req.headers.get("content-type") !== "application/json") return json({error:"type"},415);
     const body = await req.json().catch(() => null);

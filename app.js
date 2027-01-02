@@ -118,7 +118,8 @@
         $(".composer .audience").outerHTML = audienceSelect(null, roster?.group || null);
       }
       if (ui.view === "soon") {
-        render();
+        if (roster?.group && !editingPost && !posting) loadFeed();
+        else render();
         if (error) toast(error);
       }
     }
@@ -549,7 +550,7 @@
         ${reference ? `<strong class="post-reference">${esc(referenceLabel(reference))}</strong>` : ""}
         <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(text)}</textarea>
         <div class="row spread">${audienceSelect(null, reader ? roster?.group || null : feed.group)}<button class="btn primary" data-act="publish" ${editingPost || posting ? "disabled" : ""}>${reader ? t("묵상 남기기", "Post reflection") : t("게시하기", "Post")}</button></div>
-        <span class="sub">${t("공동체로 공유한 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
+        <span class="sub">${t("개인 묵상은 나 탭에, 그룹 묵상은 그룹 탭에 저장돼요. 공동체는 모든 회원에게 공개됩니다.", "Private posts go to Me, group posts to Group. Community posts are visible to all members.")}</span>
       </section>`;
   }
   async function loadGlobalBoard() {
@@ -585,12 +586,25 @@
       <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button>
       <button class="streak-button" data-act="global-board" aria-haspopup="dialog" aria-label="${t("공동체 연속 읽기 순위","Global streak leaderboard")}">🔥</button></div>
       ${legacyFlow ? composerHTML() : `<button class="btn primary" data-act="open" ${editingPost || posting ? "disabled" : ""} data-id="${focusDay().day.id}">${t("말씀 읽고 묵상 남기기", "Read and reflect")} ›</button>`}
-      ${feed.unlocked === false ? `<section class="soon-card" role="status">
+      ${reflectionFeedHTML()}`;
+  }
+  const inFeed = () => ui.view === "community" || ui.view === "soon";
+  function reflectionFeedHTML() {
+    return `${feed.unlocked === false ? `<section class="soon-card" role="status">
         <h3>🔒 ${t("오늘의 묵상을 먼저 남겨 주세요", "Share your reflection first")}</h3>
         <span class="sub">${t("묵상을 게시하면 다른 멤버들이 오늘 나눈 글을 볼 수 있어요. 개인으로 게시해도 열립니다. 미국 서부 시간 자정에 모든 글이 피드에서 사라집니다.", "Post a reflection to see today’s posts from others. Private posts count too. The feed clears at midnight Pacific time.")}</span>
       </section>` : ""}
-      <section class="feed community-feed"><h3>${t("오늘의 묵상", "Today’s reflections")}</h3>
-      ${feed.posts.map(p => `<article class="note reflection-card" ${reflectionTheme(p.reference, p.at)}>
+      <section class="feed community-feed"><h3>${ui.view === "soon" ? t("오늘의 그룹 묵상", "Today’s group reflections") : t("오늘의 묵상", "Today’s reflections")}</h3>
+      ${feed.posts.map(postHTML).join("")}
+      ${feed.error ? `<p role="alert">${t("불러오지 못했어요. 새로고침해 주세요.", "Couldn’t load posts. Please refresh.")}</p>` :
+        feed.loading ? `<p role="status">${t("불러오는 중…", "Loading…")}</p>` :
+        feed.next ? `<button class="btn" data-act="feed-more" ${editingPost || posting ? "disabled" : ""}>${t("더 보기", "Load more")}</button>` :
+        feed.unlocked && !feed.posts.length ? `<p class="sub">${t("아직 게시된 묵상이 없어요.", "No reflections yet.")}</p>` : ""}
+      </section>`;
+  }
+
+  function postHTML(p) {
+    return `<article class="note reflection-card" ${reflectionTheme(p.reference, p.at)}>
         <div class="row">${avatarHTML(p.name, p.photo)}
           <div class="post-author"><b>${esc(p.name)}${p.mine ? t(" · 나", " · You") : ""}</b>
           <span class="sub">${new Date(p.at).toLocaleString(S.lang === "en" ? "en-US" : "ko-KR", {dateStyle:"medium", timeStyle:"short"})}</span></div>
@@ -598,7 +612,7 @@
         ${editingPost?.id === p.id ? `
           ${p.reference ? `<strong class="post-reference">${esc(referenceLabel(p.reference))}</strong>` : ""}
           <textarea id="post-text" aria-label="${t("묵상 수정", "Edit reflection")}" maxlength="2000" ${posting ? "disabled" : ""}>${esc(editingPost.text)}</textarea>
-          ${audienceSelect(editingPost)}
+          ${audienceSelect(editingPost, ui.view === "me" ? myProfile.group.group : feed.group)}
           <div class="row">
             <button class="btn primary" data-act="post-save" ${posting ? "disabled" : ""}>${t("저장", "Save")}</button>
             <button class="btn" data-act="post-cancel" ${posting ? "disabled" : ""}>${t("취소", "Cancel")}</button>
@@ -608,17 +622,12 @@
           <p>${esc(p.text)}</p>
           <div class="row spread"><span class="sub">${p.previousGroup ? t("이전 그룹", "Previous group") : audienceLabel(p.visibility)}</span>
           ${p.mine && !editingPost && !posting && !feed.loading ? `<button class="link" data-act="post-edit" data-id="${p.id}">${t("수정", "Edit")}</button>` : ""}</div>`}
-      </article>`).join("")}
-      ${feed.error ? `<p role="alert">${t("불러오지 못했어요. 새로고침해 주세요.", "Couldn’t load posts. Please refresh.")}</p>` :
-        feed.loading ? `<p role="status">${t("불러오는 중…", "Loading…")}</p>` :
-        feed.next ? `<button class="btn" data-act="feed-more" ${editingPost || posting ? "disabled" : ""}>${t("더 보기", "Load more")}</button>` :
-        feed.unlocked && !feed.posts.length ? `<p class="sub">${t("아직 게시된 묵상이 없어요.", "No reflections yet.")}</p>` : ""}
-      </section>`;
+      </article>`;
   }
 
   let resetTimer;
   function checkFeedDay() {
-    if (ui.view !== "community" || !feed.resetsAt || Date.now() < feed.resetsAt) return;
+    if (!inFeed() || !feed.resetsAt || Date.now() < feed.resetsAt) return;
     editingPost = null;
     if (!draft) draftRef = null;
     audience = "private";
@@ -636,12 +645,15 @@
     feed = { posts: previous, resetsAt: more ? previousReset : null, loading: true, next: feed.next, group: feed.group };
     render();
     try {
-      const res = await fetch("/api/community" + (more ? "?before=" + encodeURIComponent(feed.next) : ""), {cache:"no-store"});
+      const query = new URLSearchParams();
+      if (ui.view === "soon") query.set("scope","group");
+      if (more) query.set("before",feed.next);
+      const res = await fetch("/api/community" + (query.size ? "?" + query : ""), {cache:"no-store"});
       if (!res.ok) throw new Error();
       const data = await res.json();
       if (token !== feedRequest) return;
       if (feed.group?.code !== data.group?.code && audience === "group") audience = "private";
-      if (more && previousReset !== data.resetsAt) return loadFeed();
+      if (more && (previousReset !== data.resetsAt || feed.group?.code !== data.group?.code)) return loadFeed();
       feed = { ...data, posts: data.unlocked ? previous.concat(data.posts) : [] };
       clearTimeout(resetTimer);
       if (data.resetsAt) resetTimer = setTimeout(checkFeedDay, Math.max(1000, data.resetsAt - Date.now() + 10));
@@ -650,7 +662,7 @@
       feed = { posts: [], error: true };
       audience = "private";
     }
-    if (ui.view === "community") {
+    if (inFeed()) {
       const typing = document.activeElement === $("#reflection");
       const cursor = typing && $("#reflection").selectionStart;
       render();
@@ -664,7 +676,8 @@
     if (posting) return;
     const key = ui.view === "read" ? chapterKey() : null;
     let published = false;
-    const group = key ? roster?.group : feed.group;
+    const origin = ui.view;
+    const group = key ? roster?.group : origin === "me" ? myProfile.group.group : feed.group;
     posting = true;
     if (key) $(".composer").outerHTML = composerHTML(true);
     else render();
@@ -672,21 +685,29 @@
       const res = await fetch("/api/community", { method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({ ...change, code: group?.code }) });
       if (!res.ok) throw new Error();
-      if (change.action === "edit") {
-        const post = feed.posts.find(p => p.id === change.id);
-        if (post) Object.assign(post, { text: change.text, visibility: change.visibility, previousGroup: false });
-      }
-      if (change.action === "delete") feed.posts = feed.posts.filter(p => p.id !== change.id);
+      published = true;
       editingPost = null;
       if (change.action === "create") { draft = ""; draftRef = null; audience = "private"; }
-      if (key) { chapterDrafts.delete(key); published = true; }
+      if (key) chapterDrafts.delete(key);
       toast(t("저장했습니다.", "Saved."));
     } catch { toast(t("저장하지 못했어요. 다시 시도해 주세요.", "Couldn’t save. Please try again.")); }
     finally {
       posting = false;
-      if (key && ui.view === "read" && key === chapterKey() && published) go("community");
-      else if (key && ui.view === "read") $(".composer").outerHTML = composerHTML(true);
-      else if (ui.view === "community") change.action === "edit" ? render() : loadFeed();
+      if (origin !== ui.view || (key && key !== chapterKey())) {
+        if (inFeed()) loadFeed();
+        else if (ui.view === "read" && !legacyFlow && $(".composer")) $(".composer").outerHTML = composerHTML(true);
+      } else if (!published) {
+        if (key) $(".composer").outerHTML = composerHTML(true);
+        else render();
+      } else if (origin === "me") {
+        loadMe();
+      } else if (change.action === "delete") {
+        loadFeed();
+      } else {
+        const destination = {group:"soon", private:"me", all:"community"}[change.visibility];
+        if (destination === "me") meSection = "notes";
+        go(destination);
+      }
     }
   }
   document.addEventListener("change", e => {
@@ -725,6 +746,7 @@
     const { name, code } = roster.group;
     return `<h2 style="overflow-wrap:anywhere">${esc(name)}</h2>
       ${nudgeInbox()}
+      ${reflectionFeedHTML()}
       ${streakBoardHTML()}
       <section class="soon-card">
         <h3>${t("그룹 초대 코드", "Invite code")}</h3>
@@ -867,7 +889,7 @@
   function myNotesHTML() {
     const previous = savedNotes().map(day => ({...M.notes[day.id], label:passageLabel(day), visibility:"private"}));
     const entries = myProfile.posts.concat(previous).sort((a,b) => b.at - a.at);
-    return entries.map(p => `<article class="note reflection-card" ${reflectionTheme(p.reference,p.at)}>
+    return entries.map(p => p.id ? postHTML({...p,mine:true,name:personName(),photo:Auth.user.photo}) : `<article class="note reflection-card" ${reflectionTheme(p.reference,p.at)}>
       <div><b class="post-reference">${esc(p.label || (p.reference ? referenceLabel(p.reference) : t("묵상","Reflection")))}</b>
       <div class="sub">${new Date(p.at).toLocaleDateString(S.lang === "en" ? "en-US" : "ko-KR")} · ${audienceLabel(p.visibility)}</div></div>
       <p>${esc(p.text)}</p></article>`).join("") +
@@ -1207,8 +1229,6 @@
   function readHTML(d) {
     const note = M.notes[d.id] || { text: "" };
     const missing = d.passages.filter((p) => p.missing);
-    const idx = PLAN.days.indexOf(d);
-    const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
     return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "community" ? t("공동체", "Community") : ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
@@ -1228,11 +1248,7 @@
       <button class="link" data-act="share-note">${t("공동체에 묵상 공유하기", "Share reflection in Community")} ›</button>
     </section>` : `${readingReference() ? composerHTML(true) : ""}
     ${note.text ? `<details class="soon-card"><summary>${t("기존 개인 묵상","Saved personal reflection")}</summary><p>${esc(note.text)}</p></details>` : ""}
-    <button class="btn" data-act="${isRead(d.id) ? "unread" : "mark-read"}" data-id="${d.id}">${isRead(d.id) ? t("읽음 취소","Undo read") : t("오늘 분량 읽음으로 표시","Mark day as read")}</button>`}
-    <div class="row spread">
-      ${prev ? `<button class="link" data-act="open" data-id="${prev.id}">‹ ${md(prev.date)}</button>` : "<span></span>"}
-      ${next ? `<button class="link" data-act="open" data-id="${next.id}">${md(next.date)} ›</button>` : "<span></span>"}
-    </div>`;
+    <button class="btn" data-act="${isRead(d.id) ? "unread" : "mark-read"}" data-id="${d.id}">${isRead(d.id) ? t("읽음 취소","Undo read") : t("오늘 분량 읽음으로 표시","Mark day as read")}</button>`}`;
   }
 
   const progSwitch = () => `<div class="pp"><button class="pill" data-act="prog-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${t("번역본 바꾸기", "Change translation")}">${esc(programShort(S.program))}<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -1348,8 +1364,9 @@
   }
   function go(view) {
     if (legacyFlow && view === "community" && !draft) draftRef = ui.view === "read" ? readingReference() : null;
-    if (ui.view === "community" && view === "community" && editingPost) return;
-    if (ui.view === "community" && view !== "community") {
+    if (ui.view === view && editingPost) return;
+    if (ui.view === "me") editingPost = null;
+    if (inFeed()) {
       editingPost = null;
       ++feedRequest;
       feed = { posts: [] };
@@ -1409,7 +1426,7 @@
   }
 
   const acts = {
-    "me-section"(el) { meSection = el.dataset.v; render(); },
+    "me-section"(el) { editingPost = null; meSection = el.dataset.v; render(); },
     "me-retry": loadMe,
     "archive-more": loadArchive,
     "choose-theme"() {
@@ -1518,7 +1535,7 @@
       changePost({action:"create", text:draft.trim(), reference:draftRef, visibility:audience});
     },
     "post-edit"(el) {
-      const post = feed.posts.find(p => p.mine && p.id === el.dataset.id);
+      const post = ui.view === "me" ? myProfile.posts.find(p => p.id === el.dataset.id) : feed.posts.find(p => p.mine && p.id === el.dataset.id);
       if (!post || posting) return;
       editingPost = { ...post };
       render();

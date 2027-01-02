@@ -47,7 +47,9 @@ export default async function community(req, context, stores) {
   }
   if (req.method !== "GET") return json({ error: "method" }, 405);
 
-  const before = new URL(req.url).searchParams.get("before");
+  const query = new URL(req.url).searchParams;
+  const before = query.get("before");
+  const groupOnly = query.get("scope") === "group";
   const { blobs } = await store.list({ prefix });
   const now = Date.now();
   const today = calendar.format(now);
@@ -55,7 +57,7 @@ export default async function community(req, context, stores) {
     .filter(key => calendar.format(Number(key.slice(prefix.length, prefix.length + 13))) === today)
     .sort().reverse();
   const keys = todaysKeys.filter(k => !before || k < prefix + before);
-  const page = keys.slice(0, 30);
+
   // Check the full day independently of the feed cursor. Reuse reads on this page.
   const cache = new Map();
   const lookup = key => {
@@ -67,14 +69,22 @@ export default async function community(req, context, stores) {
     const batch = await Promise.all(todaysKeys.slice(i, i + 30).map(lookup));
     unlocked = batch.some(post => post?.author === user.id && calendar.format(post.at) === today);
   }
+  // Filter before pagination so private posts never occupy feed slots.
+  const visible = [];
+  for (let i = 0; unlocked && i < keys.length && visible.length <= 30; i += 30) {
+    const batch = keys.slice(i, i + 30);
+    const records = await Promise.all(batch.map(lookup));
+    records.forEach((post, j) => {
+      if (!post || calendar.format(post.at) !== today) return;
+      if (groupOnly ? code && post.visibility === "group" && post.code === code : post.visibility === "all")
+        visible.push(batch[j]);
+    });
+  }
+  const page = visible.slice(0, 30);
   const profiles = new Map();
   const posts = await Promise.all(page.map(async key => {
     const post = await lookup(key);
-    if (!post || calendar.format(post.at) !== today) return null;
     const mine = post.author === user.id;
-    if (!mine && !unlocked) return null;
-    const sameGroup = code && code === post.code;
-    if (!mine && post.visibility !== "all" && !(post.visibility === "group" && sameGroup)) return null;
     const { name, text, at, visibility } = post;
     // Posts written before profile photos were included have no snapshot.
     if (post.photo === undefined && !mine && !profiles.has(post.author)) {
@@ -82,10 +92,9 @@ export default async function community(req, context, stores) {
         .then(profile => cleanPhoto(profile?.photo)).catch(() => ""));
     }
     const photo = mine ? user.photo : post.photo ?? await profiles.get(post.author);
-    return { id: key.slice(prefix.length), name, photo, text, at, visibility, mine, reference: post.reference ?? null,
-      previousGroup: mine && visibility === "group" && !sameGroup };
+    return { id: key.slice(prefix.length), name, photo, text, at, visibility, mine, reference: post.reference ?? null };
   }));
   const info = code && await read(store, "groups/" + code);
   return json({ unlocked, resetsAt: nextMidnight(now, today), posts: posts.filter(Boolean), group: info ? { code, name: info.name } : null,
-    next: unlocked && keys.length > page.length ? page.at(-1).slice(prefix.length) : null });
+    next: visible.length > page.length ? page.at(-1).slice(prefix.length) : null });
 }
