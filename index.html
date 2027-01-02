@@ -11,8 +11,21 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
+<script>
+  function updateMonthlyIcons() {
+    const month = new Intl.DateTimeFormat("en-US", {timeZone:"America/Los_Angeles", month:"2-digit"}).format(new Date());
+    const base = "/icons/" + month;
+    const icon = document.querySelector('link[rel="icon"]');
+    if (icon.getAttribute("href") === base + "-192.png") return;
+    icon.href = base + "-192.png";
+    document.querySelector('link[rel="apple-touch-icon"]').href = base + ".png";
+  }
+  updateMonthlyIcons();
+  document.addEventListener("visibilitychange", updateMonthlyIcons);
+  setInterval(updateMonthlyIcons, 60000);
+</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=108">
+<link rel="stylesheet" href="styles.css?v=109">
 <title>2027 HIM 통독</title>
 </head>
 <body>
@@ -26,7 +39,7 @@
 <script src="videos.js?v=76"></script>
 <script src="auth.js?v=80"></script>
 <script src="verse-card.js?v=101"></script>
-<script src="app.js?v=108"></script>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js?v=108").catch(function(){})</script>
+<script src="app.js?v=109"></script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js?v=109").catch(function(){})</script>
 </body>
 </html>

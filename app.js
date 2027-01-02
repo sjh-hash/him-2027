@@ -207,33 +207,6 @@
     return m ? (S.lang === "en" ? m.en : m.ko) : "";
   };
   const calSrc = (n) => "calendars/" + pad(n) + ".jpg";
-  let faviconTimer;
-  async function updateFavicon() {
-    const now = new Date(), month = now.getMonth() + 1;
-    clearTimeout(faviconTimer);
-    const midnight = new Date(now.getFullYear(), month - 1, now.getDate() + 1);
-    faviconTimer = setTimeout(updateFavicon, midnight - now + 100);
-    const icon = $('link[rel="icon"]');
-    if (icon.dataset.month === String(month)) return;
-    const art = new Image();
-    art.src = calSrc(month);
-    try { await art.decode(); } catch { return; }
-    if (month !== new Date().getMonth() + 1) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 64;
-    const ctx = canvas.getContext("2d");
-    const [x, y, d] = sheepPortraits[month - 1];
-    const scale = art.naturalWidth / 400;
-    ctx.arc(32, 32, 32, 0, 2 * Math.PI);
-    ctx.clip();
-    ctx.drawImage(art, (x-d/2)*scale, (y-d/2)*scale, d*scale, d*scale, 0, 0, 64, 64);
-    icon.href = canvas.toDataURL();
-    icon.dataset.month = String(month);
-  }
-  updateFavicon();
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) updateFavicon(); });
-  window.addEventListener("online", updateFavicon);
-
   function themeMonth() {
     if (ui.view === "read") {
       const d = dayById(ui.id);
@@ -814,17 +787,20 @@
         <button class="btn group-choice" data-act="group-switch" data-code="${esc(g.code)}">
           ${esc(g.name)}${g.code === roster.group?.code ? " ✓" : ""} ›
         </button>`).join("")}
-      <section class="soon-card">
-        <h3>${t("그룹 참여하기", "Join a group")}</h3>
-        <p class="sub">${t("그룹 멤버끼리 이름, 사진, 연속 읽기 기록을 공유합니다.", "Members share names, photos and reading streaks.")}</p>
-        <input id="group-code" aria-label="${t("그룹 코드", "Invite code")}" placeholder="${t("그룹 코드 (XXXX-XXXX)", "Invite code (XXXX-XXXX)")}" autocapitalize="characters" autocomplete="off" spellcheck="false">
-        <button class="btn primary" data-act="group-join">${t("참여하기", "Join")}</button>
-      </section>
-      <button class="btn primary group-add" data-act="group-toggle" aria-label="${t("새 그룹 만들기", "Create a group")}" aria-controls="group-form" aria-expanded="false">+</button>
-      <section class="soon-card" id="group-form" hidden>
-        <input id="group-name" maxlength="40" aria-label="${t("그룹 이름", "Group name")}" placeholder="${t("그룹 이름 (예: 사랑 그룹)", "Group name")}">
-        <button class="btn" data-act="group-create">${t("그룹 만들기", "Create group")}</button>
-      </section>`;
+      <button class="btn primary group-add" data-act="group-toggle" aria-label="${t("그룹 만들기 또는 참여하기", "Create or join a group")}" aria-controls="group-form" aria-expanded="false">+</button>
+      <div id="group-form" hidden>
+        <section class="soon-card">
+          <h3>${t("그룹 만들기", "Create a group")}</h3>
+          <input id="group-name" maxlength="40" aria-label="${t("그룹 이름", "Group name")}" placeholder="${t("그룹 이름 (예: 사랑 그룹)", "Group name")}">
+          <button class="btn" data-act="group-create">${t("그룹 만들기", "Create group")}</button>
+        </section>
+        <section class="soon-card">
+          <h3>${t("그룹 참여하기", "Join a group")}</h3>
+          <p class="sub">${t("그룹 멤버끼리 이름, 사진, 연속 읽기 기록을 공유합니다.", "Members share names, photos and reading streaks.")}</p>
+          <input id="group-code" aria-label="${t("그룹 코드", "Invite code")}" placeholder="${t("그룹 코드 (XXXX-XXXX)", "Invite code (XXXX-XXXX)")}" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <button class="btn primary" data-act="group-join">${t("참여하기", "Join")}</button>
+        </section>
+      </div>`;
     const members = groupStreaks();
     return `<button class="link group-back" data-act="group-list">‹ ${t("내 그룹", "My groups")}</button>
       <section class="soon-card group-summary">
@@ -1615,7 +1591,7 @@
       form.hidden = !form.hidden;
       el.setAttribute("aria-expanded", String(!form.hidden));
       el.textContent = form.hidden ? "+" : "−";
-      if (!form.hidden) $("#group-name").focus();
+      if (!form.hidden) form.scrollIntoView({ block: "nearest" });
     },
     "group-create"() {
       const name = $("#group-name").value.trim();

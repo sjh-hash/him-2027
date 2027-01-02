@@ -342,7 +342,7 @@ textarea{min-height:110px;resize:vertical}
 }
 .reflection-card>:first-child{padding-right:54px;min-height:44px}
 .reflection-card .post-reference,.reflection-card h3,.reflection-card .link{color:var(--paper-ink)}
-.reflection-card textarea,.reflection-card p{font-family:"Noto Serif KR",Georgia,serif;color:#352f2a;white-space:pre-wrap}
+.reflection-card textarea,.reflection-card p{font-family:var(--ui);font-size:16px;line-height:1.8;color:var(--ink);white-space:pre-wrap}
 .reflection-card textarea{background:#ffffff80;border-color:var(--paper-edge)}
 .reflection-card textarea:focus{outline:2px solid var(--paper-ink)}
 .reflection-card .btn.primary{background:var(--paper-ink);color:white}
@@ -377,7 +377,7 @@ textarea{min-height:110px;resize:vertical}
 .member-strip .avatar{display:block;width:40px;height:40px}
 .member-strip .avatar.fallback{display:grid;background:var(--blank)}
 .btn.group-add{width:46px;height:46px;padding:0;margin-inline:auto;font-size:28px;line-height:1}
-#group-form[hidden]{display:none}
+#group-form:not([hidden]){display:flex;flex-direction:column;gap:14px}
 .home-actions{display:flex;gap:6px;margin-left:auto;align-self:flex-start;flex:none}
 .home-actions svg{width:24px;height:24px}
 .home-guide{display:grid;gap:16px;margin-top:14px}

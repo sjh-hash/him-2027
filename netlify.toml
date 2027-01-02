@@ -74,3 +74,12 @@
   from = "/api/profile"
   to = "/.netlify/functions/profile"
   status = 200
+
+[functions."monthly-manifest"]
+  included_files = ["manifest.webmanifest"]
+
+[[redirects]]
+  from = "/manifest.webmanifest"
+  to = "/.netlify/functions/monthly-manifest"
+  status = 200
+  force = true
