@@ -83,3 +83,8 @@
   to = "/.netlify/functions/monthly-manifest"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/api/forum"
+  to = "/.netlify/functions/forum"
+  status = 200

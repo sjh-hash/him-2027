@@ -3,6 +3,7 @@ import { calendar, nextMidnight, cleanPhoto, groupStore, json, progressStore, re
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const day = 24 * 60 * 60 * 1000;
+const prayerKey = (code, id) => `prayers/${code}/${id}`;
 const nudgeKey = (code, from, to) => `nudges/${code}/${from}/${to}`;
 const read = (store, key) => store.get(key, { type: "json" });
 
@@ -34,11 +35,23 @@ export default async function group(req, context, stores) {
         membership = null;
         await groups.delete(key);
       }
+      await groups.delete(prayerKey(body.code, user.id));
       await groups.delete("members/" + body.code + "/" + user.id);
     } else if (body?.action === "switch") {
       if (!codes.includes(body.code)) return json({ error: "changed" }, 409);
       membership = { ...membership, code: body.code };
       await groups.setJSON(key, membership);
+    } else if (body?.action === "prayer") {
+      const {code, target, text, revision} = body;
+      if (!membership || membership.code !== code) return json({error:"changed"}, 409);
+      if (typeof target !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(target) ||
+          typeof text !== "string" || text.length > 2000) return json({error:"invalid"}, 400);
+      const member = await read(groups, "membership/" + target);
+      if (!codesOf(member).includes(code)) return json({error:"changed"}, 409);
+      const prayer = prayerKey(code, target);
+      const previous = await read(groups, prayer);
+      if ((previous?.revision || "") !== revision) return json({error:"stale"}, 409);
+      await groups.setJSON(prayer, {text:text.trim(), editor:user.name, revision:crypto.randomUUID()});
     } else if (body?.action === "nudge") {
       const target = body.target;
       if (!membership || membership.code !== body.code) return json({ error: "changed" }, 409);
@@ -82,14 +95,15 @@ export default async function group(req, context, stores) {
     const id = blob.key.slice(prefix.length);
     const member = await read(groups, "membership/" + id);
     if (!codesOf(member).includes(code)) return null;
-    const [saved, sent, received] = await Promise.all([
+    const [saved, sent, received, prayer] = await Promise.all([
       read(progress, "user:" + id),
       id !== user.id && read(groups, nudgeKey(code, user.id, id)),
-      id !== user.id && read(groups, nudgeKey(code, id, user.id))
+      id !== user.id && read(groups, nudgeKey(code, id, user.id)),
+      read(groups, prayerKey(code, id))
     ]);
     const cutoff = Date.now() - day;
     return {
-      id, me: id === user.id,
+      id, me: id === user.id, prayer,
       nudged: sentToday(sent),
       receivedAt: received?.at > cutoff ? received.at : 0,
       name: saved?.settings?.name || member.name || "HIM",

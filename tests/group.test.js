@@ -48,6 +48,17 @@ test("signed-in accounts only see their current group's streaks", async () => {
   assert.equal(results.people.find(p => p.id === "c").streak, 9);
   assert.ok(!JSON.stringify(results).includes("private"));
   assert.deepEqual((await request("b")).people.map(p => p.id), ["b"]);
+  const prayer = {action:"prayer", code:a.group.code, target:"c", text:"Health\nFamily", revision:""};
+  await request("b", prayer, 409);
+  await request("a", {...prayer, target:"b"}, 409);
+  await request("a", prayer);
+  const saved = (await request("c")).people.find(p => p.me).prayer;
+  assert.equal(saved.text, prayer.text);
+  assert.equal(saved.editor, "a");
+  await request("c", prayer, 409);
+  await request("c", {...prayer, revision:saved.revision, text:"Updated"});
+  assert.equal((await request("a")).people.find(p => p.id === "c").prayer.text, "Updated");
+  assert.ok(!JSON.stringify(await request("b")).includes("Updated"));
   const nudge = target => ({ action: "nudge", target, code: a.group.code });
   await request("a", nudge("a"), 400);
   await request("a", nudge("b"), 409);

@@ -16,6 +16,7 @@
   const KAKAO_PW = "him2027";
   const CONTACT_ID = "yujin_y";
   // Flip these to show or hide a section. Leave the code in place so a later restore is just a switch.
+  const SHOW_GLOBAL_BOARD = false;
   const SHOW_PLAN = false;
   const SHOW_ME = false;
   const SHOW_JOURNAL = false;
@@ -183,10 +184,10 @@
   const weekdayName = (k) => {
     const [y, m, d] = k.split("-").map(Number);
     const n = new Date(y, m - 1, d).getDay();
-    return S.lang === "en" ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][n] : ["일", "월", "화", "수", "목", "금", "토"][n];
+    return S.lang === "en" ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][n] : ["주일", "월", "화", "수", "목", "금", "토"][n];
   };
   const dayStamp = (k) => md(k) + " " + weekdayName(k);
-  const todayLabel = () => new Date().toLocaleDateString(S.lang === "en" ? "en-US" : "ko-KR", { month: "long", day: "numeric", weekday: "short" });
+  const todayLabel = () => new Date().toLocaleDateString(S.lang === "en" ? "en-US" : "ko-KR", { month: "long", day: "numeric", weekday: "short" }).replace("(일)", "(주일)");
   function weekSunday(k) {
     const [y, m, d] = k.split("-").map(Number);
     const dt = new Date(y, m - 1, d);
@@ -381,6 +382,7 @@
     plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 10h18"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg>',
     journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4" stroke-linecap="round"/></svg>',
+    forum: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 4h18v13H10l-5 4v-4H3z"/><path d="M7 9h10M7 12h6"/></svg>',
     community: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>',
     soon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.4"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S14 16 14.6 19"/><path d="M14.2 14.8c1.7.2 3.2 1.3 3.8 3.4"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01" stroke-linecap="round"/></svg>',
@@ -397,7 +399,7 @@
     applyTheme();
     const v = $("#view"), bar = $("#tabbar");
     if (Auth.user && ui.view === "login") {
-      if (S.onboarded && S.program) selectReading();
+      if (S.onboarded && S.program) ui.view = "home";
       else ui.view = "setup";
     }
     if (!Auth.user) {
@@ -410,16 +412,17 @@
       bindReader(v, d);
     } else {
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
+      const sharing = ui.view === "forum" || (ui.view === "soon" && sharingGroups);
       const myBack = ui.view === "settings" || (ui.view === "soon" && (listingGroups || !roster?.group));
-      v.innerHTML = (myBack ? '<button class="link group-back" data-act="nav" data-v="my">‹ MY</button>' : "") +
-        ({ my: myHTML, me: meHTML, setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, settings: settingsHTML }[ui.view] || homeHTML)();
+      v.innerHTML = (sharing ? sharingHeader() : myBack ? '<button class="link group-back" data-act="nav" data-v="my">‹ MY</button>' : "") +
+        ({ forum: forumHTML, my: myHTML, me: meHTML, setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
-    const here = ["settings", "soon"].includes(ui.view) ? "my" : ui.view;
+    const here = ui.view === "soon" && sharingGroups ? "forum" : ["settings", "soon"].includes(ui.view) ? "my" : ui.view;
     bar.hidden = ui.view === "setup" || ui.view === "login";
     const tabs = [["home", t("홈", "Home")], ["read", t("말씀", "Bible")]];
     if (SHOW_PLAN) tabs.push(["plan", t("통독", "Plan")]);
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
-    tabs.push(["community", t("공동체", "Community")]);
+    tabs.push(["community", t("공동체", "Community")], ["forum", t("나눔","Sharing")]);
     if (SHOW_ME) tabs.push(["me", t("나", "Me")]);
     tabs.push(["my", "MY"]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
@@ -461,7 +464,7 @@
     }).join("");
     return `<section class="video-all"><h3>${t("리딩지저스 영상", "Reading Jesus videos")}</h3><p class="sub">${t("공식 예습 영상입니다. 누르면 영상이 열립니다.", "These are the official preview videos. Tap one to open it.")}</p>${rows}</section>`;
   }
-  const zoomBtn = () => `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${new Date().getDay() <= 3 ? t("오늘 밤 10시 Zoom", "Zoom tonight at 10 PM") : t("일–수 밤 10시 Zoom", "Zoom Sun–Wed at 10 PM")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
+  const zoomBtn = () => `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${new Date().getDay() <= 3 ? t("오늘 밤 10시 Zoom", "Zoom tonight at 10 PM") : t("주일–수 밤 10시 Zoom", "Zoom Sun–Wed at 10 PM")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
   const sundaySoonBtn = () => new Date().getDay() === 0
     ? `<button class="btn primary big" data-act="nav" data-v="soon">${t("오늘은 그룹에서 함께 읽고 나눕니다", "Today we read and share in your group")}</button>`
     : "";
@@ -471,8 +474,8 @@
     return `<div class="home-guide">${leaderNotice()}
     <section class="info-block"><h3>${t("링크", "Links")}</h3>
       ${link(LINKTREE, ICO.linktree, "Linktree", "linktr.ee/him2027")}
-      ${link(KAKAO, ICO.kakao, t("카카오톡", "KakaoTalk"), t("오픈채팅 · 비밀번호 " + KAKAO_PW, "Open chat · password " + KAKAO_PW))}
-      ${link(ZOOM, ICO.zoom, t("줌", "Zoom"), t("일–수 오후 10시", "Sun–Wed 10 PM"))}
+      ${link(KAKAO, ICO.kakao, t("카카오톡", "KakaoTalk"), t("Q&A · 비밀번호 " + KAKAO_PW, "Q&A · password " + KAKAO_PW))}
+      ${link(ZOOM, ICO.zoom, t("줌", "Zoom"), t("주일–수 오후 10시", "Sun–Wed 10 PM"))}
       ${link(RJ_VIDEOS, ICO.youtube, t("리딩지저스 영상", "Reading Jesus videos"), t("공식 예습 영상 전체", "All official preview videos"))}
     </section>
     <section class="info-block"><h3>${t("문의", "Contact")}</h3>
@@ -631,7 +634,7 @@
   function communityHTML() {
     return `<div class="row spread"><h2>${t("공동체", "Community")}</h2>
       <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button>
-      <button class="streak-button" data-act="global-board" aria-haspopup="dialog" aria-label="${t("공동체 연속 읽기 순위","Global streak leaderboard")}">🔥</button></div>
+      ${SHOW_GLOBAL_BOARD ? `<button class="streak-button" data-act="global-board" aria-haspopup="dialog" aria-label="${t("공동체 연속 읽기 순위","Global streak leaderboard")}">🔥</button>` : ""}</div>
       ${legacyFlow ? composerHTML() : `<button class="btn primary" data-act="open" ${editingPost || posting ? "disabled" : ""} data-id="${focusDay().day.id}">${t("말씀 읽고 묵상 남기기", "Read and reflect")} ›</button>`}
       ${reflectionFeedHTML()}`;
   }
@@ -773,6 +776,19 @@
   });
 
   let listingGroups = false, pendingSession = null;
+  function prayerHTML() {
+    return `<section class="soon-card prayers">
+      <h3>${t("기도제목","Prayer requests")}</h3>
+      <span class="sub">${t("이 그룹 멤버만 볼 수 있고, 누구나 서로의 기도제목을 수정할 수 있어요.", "Only this group can see these requests. Members can edit each other’s lists.")}</span>
+      ${roster.people.map(p => `<article>
+        <div class="row">${avatarHTML(p.name,p.photo)}<b>${esc(p.name)}</b>
+        <button class="link" data-act="prayer-edit" data-id="${esc(p.id)}">${p.prayer?.text ? t("수정","Edit") : t("추가","Add")}</button></div>
+        ${p.prayer?.text ? `<ul>${p.prayer.text.split(/\r?\n/).filter(line => line.trim()).map(line => `<li>${esc(line)}</li>`).join("")}</ul>` : ""}
+        ${p.prayer?.editor ? `<small class="sub">${t("마지막 수정","Last edited by")} · ${esc(p.prayer.editor)}</small>` : ""}
+      </article>`).join("")}
+    </section>`;
+  }
+
   function soonHTML() {
     const title = `<div class="row"><h2>${t("내 그룹", "My groups")}</h2>
       <button class="link group-info" data-act="group-info" aria-expanded="false" aria-controls="group-help" aria-label="${t("그룹 안내","About groups")}">ⓘ</button></div>
@@ -816,6 +832,7 @@
       </section>
       ${nudgeInbox()}
       ${streakBoardHTML(members)}
+      ${prayerHTML()}
       ${reflectionFeedHTML()}`;
 
   }
@@ -864,7 +881,7 @@
       return `<button class="link" data-act="plan-date" data-v="${target}" aria-label="${label}" ${disabled ? "disabled" : ""}>${symbol}</button>`;
     };
     return `<h2>${t("통독", "Reading plan")}</h2>
-      <span class="sub">${t("일요일은 그룹에서 함께 읽고 나눕니다. 일요일–수요일 오후 10시에 줌으로 함께 읽습니다. 토요일은 예습 영상입니다.", "Share with your group on Sundays. Read together on Zoom Sunday–Wednesday at 10 PM. Watch preview videos on Saturdays.")} · ${md(first)} – ${md(last)}</span>
+      <span class="sub">${t("주일은 그룹에서 함께 읽고 나눕니다. 주일–수요일 오후 10시에 줌으로 함께 읽습니다. 토요일은 예습 영상입니다.", "Share with your group on Sundays. Read together on Zoom Sunday–Wednesday at 10 PM. Watch preview videos on Saturdays.")} · ${md(first)} – ${md(last)}</span>
       ${streakHTML()}
       <section class="soon-card plan-week">
         <div class="row"><b>${weekTitle(sun)}</b>${arrow(-7,t("이전 주","Previous week"),"‹")}${arrow(7,t("다음 주","Next week"),"›")}</div>
@@ -1004,6 +1021,80 @@
       ${seg("me-section",meSection,[["notes",t("묵상","Reflections")],["cards",t("말씀 카드","Cards")],["friends",t("친구","Friends")]])}
       ${!myProfile ? t("불러오는 중…","Loading…") : myProfile.error ? `<button class="btn" data-act="me-retry">${t("다시 시도","Retry")}</button>` :
         meSection === "friends" ? myFriendsHTML() : meSection === "cards" ? myCardsHTML() : myNotesHTML()}`;
+  }
+
+  let sharingGroups = false;
+  let forumThread = null, forumItems = [], forumNext = null, forumBusy = false, forumError = false;
+  const forumDrafts = new Map();
+  const forumKey = () => forumThread?.id || "questions";
+
+  function sharingHeader() {
+    return `<h2>${t("나눔","Sharing")}</h2>
+      ${seg("sharing", ui.view, [["forum", t("포럼","Forum")], ["soon", t("그룹","Groups")]])}`;
+  }
+  function forumHTML() {
+    const reply = !!forumThread;
+    const label = reply ? t("익명 답변","Anonymous reply") : t("익명 질문","Anonymous question");
+    return `${reply ? `<button class="link group-back" data-act="forum-back">‹ ${t("질문 목록","All questions")}</button>
+      <article class="soon-card forum-item"><b>${t("익명 질문","Anonymous question")}</b><p>${esc(forumThread.text)}</p></article>` : ""}
+      <section class="soon-card">
+        <label for="forum-text"><b>${label}</b></label>
+        <span class="sub">${t("모든 회원이 볼 수 있어요. 이름과 프로필 사진은 표시되지 않아요.", "All members can read this. Your name and photo stay hidden.")}</span>
+        <textarea id="forum-text" maxlength="1500" placeholder="${reply ? t("답변을 적어 주세요.","Write a reply") : t("말씀을 읽으며 궁금했던 점이 있나요?", "What questions came up as you read?")}">${esc(forumDrafts.get(forumKey()) || "")}</textarea>
+        <button class="btn primary" data-act="forum-send" ${forumBusy ? "disabled" : ""}>${reply ? t("익명으로 답변하기","Reply anonymously") : t("익명으로 질문하기","Ask anonymously")}</button>
+      </section>
+      ${forumItems.map(item => `<article class="soon-card forum-item">
+        <div class="row spread"><span class="sub">${item.mine ? t("나 · 익명","You · Anonymous") : t("익명","Anonymous")}</span>
+        ${item.mine ? `<button class="link" data-act="forum-delete" data-id="${item.id}" ${forumBusy ? "disabled" : ""}>${t("삭제","Delete")}</button>` : ""}</div>
+        <p>${esc(item.text)}</p>
+        ${reply ? "" : `<button class="link group-back" data-act="forum-thread" data-id="${item.id}">${t("답변 보기 · 작성하기","View or write replies")} ›</button>`}
+      </article>`).join("")}
+      ${forumBusy ? `<span role="status">${t("불러오는 중…","Loading…")}</span>` :
+        forumError ? `<button class="btn" data-act="forum-refresh">${t("다시 불러오기","Reload")}</button>` :
+        !forumItems.length ? `<p class="sub center">${reply ? t("아직 답변이 없습니다.","No replies yet.") : t("첫 질문을 남겨 보세요.","Ask the first question.")}</p>` :
+        forumNext ? `<button class="btn" data-act="forum-more">${t("더 보기","Load more")}</button>` : ""}`;
+  }
+
+  async function loadForum(change = null, more = false) {
+    if (forumBusy) return;
+    const key = forumKey();
+    const params = new URLSearchParams();
+    if (forumThread) params.set("thread", key);
+    if (more) params.set("before", forumNext);
+    const url = "/api/forum?" + params;
+    forumBusy = true;
+    forumError = false;
+    render();
+    try {
+      if (change) {
+        const saved = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(change)});
+        if (!saved.ok) throw new Error();
+        if (change.action === "create" && forumDrafts.get(key)?.trim() === change.text) forumDrafts.delete(key);
+      }
+      const response = await fetch(url, {cache:"no-store"});
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      forumItems = more ? forumItems.concat(data.items) : data.items;
+      forumNext = data.next;
+    } catch {
+      forumError = true;
+      if (ui.view === "forum") toast(t("요청을 완료하지 못했어요.","Couldn’t complete the request."));
+    } finally {
+      forumBusy = false;
+      if (ui.view === "forum") {
+        const focus = document.activeElement === $("#forum-text");
+        render();
+        if (focus) $("#forum-text").focus({preventScroll:true});
+      }
+    }
+  }
+  function openForum(thread = null) {
+    if (forumBusy) return;
+    forumThread = thread;
+    forumItems = [];
+    forumNext = null;
+    loadForum();
+    window.scrollTo(0,0);
   }
 
   function myHTML() {
@@ -1442,7 +1533,8 @@
     ui.targetVerse = null;
     ui.back = "home";
   }
-  function go(view, showGroups = false) {
+  function go(view, showGroups = false, fromSharing = false) {
+    if (view === "soon") sharingGroups = fromSharing;
     if (view === "me" && !SHOW_ME) view = "home";
     if (view === "read" && ui.view === "read" && ui.id === focusDay().day.id) return;
     if (view === "soon") listingGroups = showGroups;
@@ -1463,6 +1555,7 @@
     } else ui.view = view;
     if (view !== "journal") ui.journalEdit = null;
     if (view === "me") loadMe();
+    else if (view === "forum") { if (forumBusy) render(); else openForum(); }
     else if (view === "community") loadFeed();
     else render();
     window.scrollTo(0, 0);
@@ -1513,6 +1606,23 @@
   }
 
   const acts = {
+    sharing(el) {
+      if (ui.view !== el.dataset.v) go(el.dataset.v, true, true);
+    },
+    "forum-send"() {
+      const text = $("#forum-text").value.trim();
+      if (!text) return $("#forum-text").focus();
+      loadForum({action:"create",text});
+    },
+    "forum-delete"(el) {
+      if (confirm(forumThread ? t("답변을 삭제할까요?","Delete this reply?") : t("질문과 모든 답변을 삭제할까요?","Delete this question and its replies?")))
+        loadForum({action:"delete",id:el.dataset.id});
+    },
+    "forum-thread"(el) { openForum(forumItems.find(item => item.id === el.dataset.id)); },
+    "forum-back"() { openForum(); },
+    "forum-refresh"() { loadForum(); },
+    "forum-more"() { loadForum(null,true); },
+
     "me-section"(el) { editingPost = null; meSection = el.dataset.v; render(); },
     "me-retry": loadMe,
     "archive-more": loadArchive,
@@ -1615,6 +1725,36 @@
       if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code)) return toast(t("그룹 코드를 확인해 주세요.", "Check your invite code."));
       refreshGroup({ action: "join", code, add:true });
     },
+    "prayer-edit"(el) {
+      const person = roster.people.find(p => p.id === el.dataset.id);
+      showPanel(person.name + " · " + t("기도제목","Prayer requests"), `
+        <label for="prayer-text">${t("한 줄에 하나씩 적어 주세요.", "Enter one request per line.")}</label>
+        <textarea id="prayer-text" maxlength="2000">${esc(person.prayer?.text || "")}</textarea>
+        <div role="alert" id="prayer-error"></div>
+        <button class="btn primary" data-act="prayer-save" data-code="${esc(roster.group.code)}" data-id="${esc(person.id)}" data-revision="${esc(person.prayer?.revision || "")}">${t("저장","Save")}</button>`);
+    },
+    async "prayer-save"(el) {
+      const {code, id:target, revision} = el.dataset;
+      const field = $("#prayer-text");
+      const text = field.value.trim();
+      if (!text && !revision) return field.focus();
+      if (!text && !confirm(t("기도제목을 모두 지울까요?", "Clear this prayer list?"))) return;
+      field.disabled = el.disabled = true;
+      try {
+        const result = await Auth.loadGroup({action:"prayer", code, target, revision, text});
+        if (ui.view !== "soon" || roster?.group?.code !== code) return;
+        roster = result;
+        if (el.isConnected) panel.close();
+        render();
+        toast(t("저장했습니다.", "Saved."));
+      } catch (err) {
+        if (!el.isConnected) return;
+        field.disabled = el.disabled = false;
+        $("#prayer-error").textContent = err.message === "stale"
+          ? t("다른 멤버가 수정했어요. 내용을 복사한 후 닫고 새로고침해 주세요.", "Another member edited this list. Copy your changes, close and refresh.")
+          : t("저장하지 못했어요. 다시 시도해 주세요.", "Couldn’t save. Please try again.");
+      }
+    },
     "group-settings"() {
       showPanel(t("그룹 설정", "Group settings"), `
         <h3>${t("그룹 초대 코드", "Invite code")}</h3>
@@ -1709,6 +1849,7 @@
       myProfile = null;
       lambMonth = 0;
       sessionDrafts.clear();
+      forumDrafts.clear();
       pendingSession = null;
       M = { days: [], read: {}, notes: {}, shared: {} };
       marks = {};
@@ -1728,7 +1869,7 @@
       S.lang = S.lang || "ko";
       S.program = ui.setup.program || "woori";
       S.onboarded = true;
-      saveS(); go("read");
+      saveS(); go("home"); refreshGroup();
     },
     "set-lang"(el) { S.lang = el.dataset.v; saveS(); render(); },
     "set-size"(el) { S.size = el.dataset.v; saveS(); render(); },
@@ -1851,6 +1992,7 @@
     if (el && acts[el.dataset.act]) acts[el.dataset.act](el);
   });
   document.addEventListener("input", (e) => {
+    if (e.target.id === "forum-text") forumDrafts.set(forumKey(), e.target.value);
     if (e.target.id === "post-text" && editingPost) editingPost.text = e.target.value;
     if (e.target.id === "reflection") {
       if (ui.view === "read") sessionDrafts.set(ui.id, e.target.value);
@@ -1891,7 +2033,7 @@
       else toast(t("카카오 로그인에 실패했습니다.", "Kakao login failed."));
     }
     render();
-    if (Auth.user && ui.view === "read") refreshGroup();
+    if (Auth.user && ui.view === "home") refreshGroup();
   }
   boot();
 })();
