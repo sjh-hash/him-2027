@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { calendar, nextMidnight, cleanPhoto, groupStore, json, progressStore, readSession } from "./_lib.js";
+import { calendar, nextMidnight, latestPhoto, groupStore, json, progressStore, readSession } from "./_lib.js";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const day = 24 * 60 * 60 * 1000;
@@ -107,7 +107,7 @@ export default async function group(req, context, stores) {
       nudged: sentToday(sent),
       receivedAt: received?.at > cutoff ? received.at : 0,
       name: saved?.settings?.name || member.name || "HIM",
-      photo: cleanPhoto(saved?.photo || member.photo),
+      photo: await latestPhoto(progress, id, () => saved?.photo ?? member.photo),
       streak: saved?.streak || 0
     };
   }));

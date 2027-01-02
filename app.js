@@ -208,16 +208,24 @@
     return m ? (S.lang === "en" ? m.en : m.ko) : "";
   };
   const calSrc = (n) => "calendars/" + pad(n) + ".jpg";
-  function themeMonth() {
-    if (ui.view === "read") {
-      const d = dayById(ui.id);
-      if (d) return +d.date.slice(5, 7);
+  const calendarMonth = () => Number(document.documentElement.dataset.calendarMonth);
+  const themeMonth = () => (SHOW_LAMB_THEME_PICKER && lambMonth) || calendarMonth();
+  window.addEventListener("monthchange", () => {
+    applyTheme();
+    const month = calendarMonth();
+    const logo = $(".hero.compact .mark");
+    const banner = $(".month-banner img");
+    if (logo) logo.src = `icons/${pad(month)}-192.png`;
+    if (banner) {
+      banner.src = calSrc(month);
+      banner.alt = monthName(month);
     }
-    const f = focusDay();
-    return f && f.day ? +f.day.date.slice(5, 7) : 1;
-  }
+    for (const card of document.querySelectorAll(".reflection-card")) {
+      card.style.cssText = portraitStyle(themeMonth());
+    }
+  });
   function applyTheme() {
-    const month = lambMonth || new Date().getMonth() + 1;
+    const month = themeMonth();
     const root = document.documentElement;
     root.dataset.month = String(month);
     const [edge, ink] = versePalettes[month - 1];
@@ -575,17 +583,14 @@
       ${["group","private"].map(v => `<option value="${v}" ${selected === v && !post?.previousGroup ? "selected" : ""} ${v === "group" && !group ? "disabled" : ""}>${audienceLabel(v)}${v === "group" && group ? " · " + esc(group.name) : ""}</option>`).join("")}
     </select>`;
   }
-  function reflectionTheme(reference, at = Date.now()) {
-    const day = reference && PLAN.days.find(d => d.passages.some(p =>
-      p.book === reference.book && p.start <= reference.chapter && reference.chapter <= p.end));
-    const month = day ? +day.date.slice(5, 7) : new Date(at).getMonth() + 1;
-    return portraitStyle(lambMonth || month);
+  function reflectionTheme() {
+    return `style="${portraitStyle(themeMonth())}"`;
   }
   function portraitStyle(month) {
     const [edge, ink] = versePalettes[month - 1];
     const [x, y, diameter] = sheepPortraits[month - 1];
     const scale = 44 / diameter;
-    return `style="--paper-edge:${edge};--paper-ink:${ink};--portrait:url('${calSrc(month)}') ${22-x*scale}px ${22-y*scale}px / ${400*scale}px auto no-repeat"`;
+    return `--paper-edge:${edge};--paper-ink:${ink};--portrait:url('${calSrc(month)}') ${22-x*scale}px ${22-y*scale}px / ${400*scale}px auto no-repeat`;
   }
   function sessionActions() {
     if (groupBusy) return t("그룹 확인 중…", "Checking group…");
@@ -594,7 +599,7 @@
   }
   function sessionComposer() {
     const day = dayById(ui.id);
-    return `<section class="soon-card composer reflection-card" ${reflectionTheme(readingReference())}>
+    return `<section class="soon-card composer reflection-card" ${reflectionTheme()}>
       <h3 id="session-title"><label for="reflection">${t("오늘의 묵상을 적어 주세요.", "Please write a reflection on today’s reading.")}</label></h3>
       <strong class="post-reference">${esc(passageLabel(day))}</strong>
       <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""}>${esc(sessionDrafts.get(ui.id) || "")}</textarea>
@@ -604,7 +609,7 @@
   }
   function composerHTML() {
     const reference = draftRef, text = draft;
-    return `<section class="soon-card composer reflection-card" ${reflectionTheme(reference)}>
+    return `<section class="soon-card composer reflection-card" ${reflectionTheme()}>
         <h3><label for="reflection">${t("오늘의 묵상은?", "What’s your reflection today?")}</label></h3>
         ${reference ? `<strong class="post-reference">${esc(referenceLabel(reference))}</strong>` : ""}
         <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(text)}</textarea>
@@ -664,7 +669,7 @@
   }
 
   function postHTML(p) {
-    return `<article class="note reflection-card" ${reflectionTheme(p.reference, p.at)}>
+    return `<article class="note reflection-card" ${reflectionTheme()}>
         <div class="row">${avatarHTML(p.name, p.photo)}
           <div class="post-author"><b>${esc(p.name)}${p.mine ? t(" · 나", " · You") : ""}</b>
           <span class="sub">${new Date(p.at).toLocaleString(S.lang === "en" ? "en-US" : "ko-KR", {dateStyle:"medium", timeStyle:"short"})}</span></div>
@@ -916,7 +921,7 @@
   }
 
   function homeHTML() {
-    const month = new Date().getMonth() + 1;
+    const month = calendarMonth();
     const english = S.program === "esv";
     const verse = english
       ? "The grass withers, the flower fades, but the word of our God will stand forever."
@@ -982,7 +987,7 @@
   function myNotesHTML() {
     const previous = savedNotes().map(day => ({...M.notes[day.id], label:passageLabel(day), visibility:"private"}));
     const entries = myProfile.posts.concat(previous).sort((a,b) => b.at - a.at);
-    return entries.map(p => p.id ? postHTML({...p,mine:true,name:personName(),photo:Auth.user.photo}) : `<article class="note reflection-card" ${reflectionTheme(p.reference,p.at)}>
+    return entries.map(p => p.id ? postHTML({...p,mine:true,name:personName(),photo:Auth.user.photo}) : `<article class="note reflection-card" ${reflectionTheme()}>
       <div><b class="post-reference">${esc(p.label || (p.reference ? referenceLabel(p.reference) : t("묵상","Reflection")))}</b>
       <div class="sub">${new Date(p.at).toLocaleDateString(S.lang === "en" ? "en-US" : "ko-KR")} · ${audienceLabel(p.visibility)}</div></div>
       <p>${esc(p.text)}</p></article>`).join("") +
@@ -1017,7 +1022,7 @@
   }
 
   function meHTML() {
-    const month = lambMonth || new Date().getMonth()+1;
+    const month = themeMonth();
     const stats = readStats();
     const group = myProfile?.group?.group;
     const values = [[stats.days,t("읽은 날","Days read")],[stats.verses,t("읽은 절","Verses")],[streak(),t("연속 읽기","Day streak")]];
@@ -1127,7 +1132,7 @@
     const sample = S.program === "esv" ? "2027 HIM · English Standard Version" : (versesFor(sampleDay)[0] || { text: "" }).text;
     return `<h2>${t("설정", "Settings")}</h2>
     ${SHOW_LAMB_THEME_PICKER ? `<button class="info-link theme-choice" data-act="choose-theme" aria-haspopup="dialog">
-      <img class="lamb-preview" src="icons/${pad(lambMonth || new Date().getMonth()+1)}-192.png" alt="">
+      <img class="lamb-preview" src="icons/${pad(themeMonth())}-192.png" alt="">
       <span><b>${t("양 테마","Lamb theme")}</b><small>${lambMonth ? monthName(lambMonth) : t("매월 자동 변경","Automatic by month")}</small></span>
     </button>` : ""}
     <section class="set"><h3>${t("글자 크기", "Text size")}</h3>${seg("set-size", S.size, [["s", t("작게", "Small")], ["m", t("보통", "Medium")], ["l", t("크게", "Large")]])}<div class="sample"><span>${t("미리 보기", "Preview")}</span><p>${esc(sample)}</p></div></section>
@@ -1306,7 +1311,7 @@
     const canvas = $("#verse-card");
     const save = $("#save-card");
     const share = $("#share-card");
-    const month = lambMonth || themeMonth();
+    const month = themeMonth();
     canvas.setAttribute("aria-label", text + " — " + citation);
     drawVerseCard(canvas, text, citation, month);
     await stampVerseCard(canvas, month, calSrc(month));

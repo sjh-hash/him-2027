@@ -43,9 +43,11 @@ test("signed-in accounts only see their current group's streaks", async () => {
   await request("other", join("ABCDEF012"), 404);
   await Promise.all(["c","d"].map(id => request(id, join(a.group.code.slice(0, 4) + "-" + a.group.code.slice(4)))));
   stores.progress.setJSON("user:c", { streak: 9, meta: { notes: "private" } });
+  stores.progress.setJSON("kakao-photo:c", {photo:"https://k.kakaocdn.net/new.jpg"});
   const results = await request("a");
   assert.deepEqual(results.people.map(p => p.id).sort(), ["a","c","d"]);
   assert.equal(results.people.find(p => p.id === "c").streak, 9);
+  assert.equal(results.people.find(p => p.id === "c").photo, "https://k.kakaocdn.net/new.jpg");
   assert.ok(!JSON.stringify(results).includes("private"));
   assert.deepEqual((await request("b")).people.map(p => p.id), ["b"]);
   const prayer = {action:"prayer", code:a.group.code, target:"c", text:"Health\nFamily", revision:""};

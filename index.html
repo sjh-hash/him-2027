@@ -14,12 +14,15 @@
 <script>
   function updateMonthlyIcons() {
     const month = new Intl.DateTimeFormat("en-US", {timeZone:"America/Los_Angeles", month:"2-digit"}).format(new Date());
+    document.documentElement.dataset.calendarMonth = month;
     const base = "/icons/" + month;
     const icon = document.querySelector('link[rel="icon"]');
     if (icon.getAttribute("href") === base + "-192.png") return;
     icon.href = base + "-192.png";
     document.querySelector('link[rel="apple-touch-icon"]').href = base + ".png";
+    window.dispatchEvent(new Event("monthchange"));
   }
+  window.addEventListener("pageshow", updateMonthlyIcons);
   updateMonthlyIcons();
   document.addEventListener("visibilitychange", updateMonthlyIcons);
   setInterval(updateMonthlyIcons, 60000);
@@ -39,7 +42,7 @@
 <script src="videos.js?v=76"></script>
 <script src="auth.js?v=80"></script>
 <script src="verse-card.js?v=101"></script>
-<script src="app.js?v=118"></script>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js?v=118").catch(function(){})</script>
+<script src="app.js?v=119"></script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js?v=119").catch(function(){})</script>
 </body>
 </html>

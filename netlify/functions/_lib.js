@@ -111,6 +111,13 @@ export function readSession(req) {
   return { id: String(data.id), name: String(data.name || ""), photo: cleanPhoto(data.photo) };
 }
 
+// Keep login photos separate so progress sync from an older device cannot overwrite them.
+export async function latestPhoto(store, id, fallback) {
+  const record = await store.get("kakao-photo:" + id, { type: "json" });
+  // An empty photo from Kakao explicitly supersedes older snapshots.
+  return cleanPhoto(record?.photo ?? await fallback());
+}
+
 export function progressStore() {
   return getStore({ name: "him-progress", consistency: "strong" });
 }

@@ -1,4 +1,4 @@
-import { cleanPhoto, groupStore, json, progressStore, readSession } from "./_lib.js";
+import { latestPhoto, groupStore, json, progressStore, readSession } from "./_lib.js";
 
 const read = (store, key) => store.get(key, { type: "json" });
 const keys = async (store, prefix) => (await store.list({ prefix })).blobs.map(b => b.key.slice(prefix.length));
@@ -75,7 +75,7 @@ export default async function profile(req, context, stores) {
     if (!link) return null;
     const saved = await read(store,"user:" + other);
     const person = await read(groups,"membership/" + other);
-    return {id:other, name:saved?.settings?.name || person?.name || "HIM", photo:cleanPhoto(saved?.photo || person?.photo),
+    return {id:other, name:saved?.settings?.name || person?.name || "HIM", photo:await latestPhoto(store, other, () => saved?.photo ?? person?.photo),
       state:link.accepted ? "friend" : link.from === id ? "sent" : "received"};
   }));
   return json({friends:friends.filter(Boolean), cards:(await keys(store,prefix)).sort().reverse(), month:await read(store,themeKey) || 0});

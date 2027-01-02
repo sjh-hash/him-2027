@@ -18,7 +18,7 @@ test("reflection audiences and author controls", async t => {
     const response = await community(new Request("https://example.org/api/community" + query, {
       method: body ? "POST" : "GET", body: JSON.stringify(body),
       headers: {cookie, "content-type":"application/json"}
-    }), {}, {groups});
+    }), {}, {groups, progress:groups});
     assert.equal(response.status, status);
     return response.json();
   }
@@ -53,6 +53,11 @@ test("reflection audiences and author controls", async t => {
   assert.equal((await others("b"))[0].text, create.text);
   const published = (await others("b"))[0];
   assert.equal(published.photo, "https://k.kakaocdn.net/photo.jpg");
+  const latest = "https://k.kakaocdn.net/latest.jpg";
+  data.set("kakao-photo:a", {photo:latest});
+  assert.equal((await others("b"))[0].photo, latest);
+  data.set("kakao-photo:a", {photo:""});
+  assert.equal((await others("b"))[0].photo, "");
   assert.deepEqual(published.reference, {book:0, chapter:2});
   const edit = {action:"edit", id, visibility:"private", text:"revised", reference:{book:18, chapter:150}};
   await request("b", edit, 404);

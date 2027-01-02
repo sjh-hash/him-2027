@@ -1,4 +1,4 @@
-import { cleanPhoto, clearCookie, kakaoReady, readState, redirectUri, sessionCookie, siteOrigin } from "./_lib.js";
+import { progressStore, cleanPhoto, clearCookie, kakaoReady, readState, redirectUri, sessionCookie, siteOrigin } from "./_lib.js";
 
 function back(req, query, cookies) {
   const headers = new Headers({ Location: siteOrigin(req) + "/?" + query, "Cache-Control": "no-store" });
@@ -49,5 +49,10 @@ export default async (req) => {
     ""
   );
 
+  try {
+    await progressStore().setJSON("kakao-photo:" + me.id, { photo });
+  } catch {
+    console.warn("Kakao photo sync unavailable at login");
+  }
   return back(req, "login=ok", [sessionCookie({ id: me.id, name, photo }), clearCookie("him_oauth")]);
 };

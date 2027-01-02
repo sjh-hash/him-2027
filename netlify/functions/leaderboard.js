@@ -1,4 +1,4 @@
-import { cleanPhoto, json, progressStore, readSession } from "./_lib.js";
+import { latestPhoto, json, progressStore, readSession } from "./_lib.js";
 
 export default async function leaderboard(req, context, stores) {
   const user = readSession(req);
@@ -15,7 +15,7 @@ export default async function leaderboard(req, context, stores) {
       if (!saved) return;
       people.push({
         name: saved.settings?.name || "HIM",
-        photo: cleanPhoto(saved.photo),
+        photo: await latestPhoto(store, key.slice(5), () => saved.photo),
         streak: saved.streak || 0,
         me: key === "user:" + user.id
       });

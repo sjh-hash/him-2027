@@ -1,4 +1,4 @@
-import { calendar, nextMidnight, cleanPhoto, progressStore, groupStore, json, readSession } from "./_lib.js";
+import { calendar, nextMidnight, latestPhoto, progressStore, groupStore, json, readSession } from "./_lib.js";
 
 const chapterCounts = [50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,3,2,14,4,28,16,24,21,28,16,16,13,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];
 const prefix = "reflections/";
@@ -87,12 +87,15 @@ export default async function community(req, context, stores) {
     const post = await lookup(key);
     const mine = post.author === user.id;
     const { name, text, at, visibility } = post;
-    // Posts written before profile photos were included have no snapshot.
-    if (post.photo === undefined && !mine && !profiles.has(post.author)) {
-      profiles.set(post.author, read(stores?.progress ?? progressStore(), "user:" + post.author)
-        .then(profile => cleanPhoto(profile?.photo)).catch(() => ""));
+    if (!profiles.has(post.author)) {
+      const progress = stores?.progress ?? progressStore();
+      profiles.set(post.author, latestPhoto(progress, post.author, async () => {
+        if (mine) return user.photo;
+        const saved = await read(progress, "user:" + post.author);
+        return saved?.photo ?? post.photo;
+      }).catch(() => ""));
     }
-    const photo = mine ? user.photo : post.photo ?? await profiles.get(post.author);
+    const photo = await profiles.get(post.author);
     return { id: key.slice(prefix.length), name, photo, text, at, visibility, mine, reference: post.reference ?? null };
   }));
   const info = code && await read(store, "groups/" + code);
