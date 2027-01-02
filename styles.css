@@ -323,3 +323,29 @@ textarea{min-height:110px;resize:vertical}
 .global-ranks{max-height:45vh;overflow:auto}
 .global-ranks li{grid-template-columns:32px 36px minmax(0,1fr) auto}
 @media(max-width:420px){.global-ranks li{grid-template-columns:32px minmax(0,1fr) auto}.global-ranks li .avatar{display:none}}
+#verse-card{display:block;width:100%;height:auto;border-radius:10px;margin-top:14px}
+#verse-panel .card-actions .btn{flex:1;min-width:0;padding-inline:6px;text-align:center;text-decoration:none}
+#verse-panel .card-actions [hidden],#card-status:empty{display:none}
+#card-status{display:block;margin-top:6px;text-align:center}
+
+.reflection-card{
+  position:relative;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--paper-edge) 22%,#fffaf0),#fffaf0 55%,color-mix(in srgb,var(--paper-edge) 12%,#fffaf0));
+  border:1px solid var(--paper-edge);
+  border-left-width:6px;
+  border-radius:16px;
+  padding:16px;
+}
+.reflection-card::after{
+  content:"";position:absolute;right:12px;top:12px;width:44px;height:44px;
+  background:var(--portrait),center / contain no-repeat url("lamb.png") #fffaf0;
+  border-radius:50%;outline:1px dashed var(--paper-ink);outline-offset:2px;
+  box-shadow:0 2px 6px #46352730;transform:rotate(-6deg);pointer-events:none;
+}
+.reflection-card>:first-child{padding-right:54px;min-height:44px}
+.reflection-card .post-reference,.reflection-card h3,.reflection-card .link{color:var(--paper-ink)}
+.reflection-card textarea,.reflection-card p{font-family:"Noto Serif KR",Georgia,serif;color:#352f2a;white-space:pre-wrap}
+.reflection-card textarea{background:#ffffff80;border-color:var(--paper-edge)}
+.reflection-card textarea:focus{outline:2px solid var(--paper-ink)}
+.reflection-card .btn.primary{background:var(--paper-ink);color:white}
+.reflection-card .audience{color:var(--paper-ink);border-color:var(--paper-edge)}

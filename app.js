@@ -526,10 +526,19 @@
       ${["all","group","private"].map(v => `<option value="${v}" ${selected === v && !post?.previousGroup ? "selected" : ""} ${v === "group" && !group ? "disabled" : ""}>${audienceLabel(v)}${v === "group" && group ? " · " + esc(group.name) : ""}</option>`).join("")}
     </select>`;
   }
+  function reflectionTheme(reference, at = Date.now()) {
+    const day = reference && PLAN.days.find(d => d.passages.some(p =>
+      p.book === reference.book && p.start <= reference.chapter && reference.chapter <= p.end));
+    const month = day ? +day.date.slice(5, 7) : new Date(at).getMonth() + 1;
+    const [edge, ink] = versePalettes[month - 1];
+    const [x, y, diameter] = sheepPortraits[month - 1];
+    const scale = 44 / diameter;
+    return `style="--paper-edge:${edge};--paper-ink:${ink};--portrait:url('${calSrc(month)}') ${22-x*scale}px ${22-y*scale}px / ${400*scale}px auto no-repeat"`;
+  }
   function composerHTML(reader = false) {
     const reference = reader ? readingReference() : draftRef;
     const text = reader ? chapterDrafts.get(chapterKey()) || "" : draft;
-    return `<section class="soon-card composer">
+    return `<section class="soon-card composer reflection-card" ${reflectionTheme(reference)}>
         <h3><label for="reflection">${t("오늘의 묵상은?", "What’s your reflection today?")}</label></h3>
         ${reference ? `<strong class="post-reference">${esc(referenceLabel(reference))}</strong>` : ""}
         <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(text)}</textarea>
@@ -575,7 +584,7 @@
         <span class="sub">${t("묵상을 게시하면 다른 멤버들이 오늘 나눈 글을 볼 수 있어요. 개인으로 게시해도 열립니다. 미국 서부 시간 자정에 모든 글이 피드에서 사라집니다.", "Post a reflection to see today’s posts from others. Private posts count too. The feed clears at midnight Pacific time.")}</span>
       </section>` : ""}
       <section class="feed community-feed"><h3>${t("오늘의 묵상", "Today’s reflections")}</h3>
-      ${feed.posts.map(p => `<article class="note">
+      ${feed.posts.map(p => `<article class="note reflection-card" ${reflectionTheme(p.reference, p.at)}>
         <div class="row">${avatarHTML(p.name, p.photo)}
           <div class="post-author"><b>${esc(p.name)}${p.mine ? t(" · 나", " · You") : ""}</b>
           <span class="sub">${new Date(p.at).toLocaleString(S.lang === "en" ? "en-US" : "ko-KR", {dateStyle:"medium", timeStyle:"short"})}</span></div>
@@ -952,14 +961,62 @@
       <button class="link" data-act="close-panel">${t("닫기", "Close")}</button></div>${content}`;
     if (!panel.open) panel.showModal();
   }
-  function editVerse(key) {
+  let shareFile;
+  async function prepareCard(text, key) {
+    const [book, chapter, verse] = key.split(":").map(Number);
+    const citation = S.program === "esv" ? verseRef(key) + " (ESV)"
+      : BIB.kon[book] + " " + chapter + (book === 18 ? "편 " : "장 ") + verse + "절 · 우리말성경";
+    const canvas = $("#verse-card");
+    const save = $("#save-card");
+    const share = $("#share-card");
+    const month = themeMonth();
+    canvas.setAttribute("aria-label", text + " — " + citation);
+    drawVerseCard(canvas, text, citation, month);
+    await stampVerseCard(canvas, month, calSrc(month));
+    if (!canvas.isConnected || !panel.open) return;
+    canvas.toBlob(blob => {
+      if (!canvas.isConnected || !panel.open) return;
+      if (!blob) {
+        $("#card-status").textContent = t("이미지를 만들지 못했어요.", "Could not create image.");
+        return;
+      }
+      const filename = "HIM-" + key.replaceAll(":", "-") + ".png";
+      save.download = filename;
+      save.href = URL.createObjectURL(blob);
+      save.hidden = false;
+      if (navigator.share && navigator.canShare && window.File) {
+        const file = new File([blob], filename, {type:"image/png"});
+        if (navigator.canShare({files:[file]})) {
+          shareFile = file;
+          share.hidden = false;
+          return;
+        }
+      }
+      $("#card-status").textContent = t("이미지를 저장한 뒤 SNS에 공유하세요.", "Save the image to share it on social media.");
+    }, "image/png");
+  }
+  panel.addEventListener("close", () => {
+    const save = $("#save-card");
+    if (save?.href) URL.revokeObjectURL(save.href);
+    shareFile = null;
+  });
+  function editVerse(key, text) {
     const mark = marks[key] || {};
     panel.dataset.key = key;
-    showPanel(verseRef(key), `<div class="swatches">${Object.entries(colors).map(([color, label]) =>
+    showPanel(verseRef(key), `
+      <canvas id="verse-card" role="img"></canvas>
+      <div class="row card-actions">
+        <button hidden id="share-card" class="btn primary" data-act="share-card">${t("공유하기","Share")}</button>
+        <a hidden id="save-card" class="btn">${t("이미지 저장","Save image")}</a>
+      </div>
+      <span id="card-status" class="sub" role="status"></span>
+      <div class="swatches">${Object.entries(colors).map(([color, label]) =>
       `<button data-act="highlight" data-color="${color}" aria-label="${t(...label)}" aria-pressed="${mark.color === color}">${mark.color === color ? "✓" : ""}</button>`).join("")}</div>
       <button class="btn" data-act="highlight" data-color="" ${mark.color ? "" : "disabled"}>${t("형광펜 지우기", "Clear highlight")}</button>
       <button class="btn bookmark-toggle" data-act="bookmark" aria-pressed="${!!mark.bookmark}">${bookmarkIcon}
       ${mark.bookmark ? t("북마크 해제", "Remove bookmark") : t("북마크 추가", "Add bookmark")}</button>`);
+    panel.scrollTop = 0;
+    prepareCard(text, key);
   }
   function updateMark(change) {
     const key = panel.dataset.key;
@@ -1256,7 +1313,15 @@
       catch { roster.people.forEach(p => { p.receivedAt = 0; }); }
       render();
     },
-    annotate(el) { editVerse(el.dataset.key); },
+    annotate(el) { editVerse(el.dataset.key, el.querySelector("span").textContent); },
+    async "share-card"() {
+      if (!shareFile) return;
+      const status = $("#card-status");
+      try { await navigator.share({files:[shareFile]}); }
+      catch (error) {
+        if (error.name !== "AbortError") status.textContent = t("이미지를 저장한 뒤 공유해 주세요.", "Save the image to share it instead.");
+      }
+    },
     highlight(el) { updateMark({ color: el.dataset.color }); },
     bookmark() { updateMark({ bookmark: !marks[panel.dataset.key]?.bookmark }); },
     saved: savedVerses,
