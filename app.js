@@ -217,8 +217,12 @@
     return f && f.day ? +f.day.date.slice(5, 7) : 1;
   }
   function applyTheme() {
-    const month = themeMonth();
-    document.documentElement.dataset.month = String(month);
+    const month = lambMonth || new Date().getMonth() + 1;
+    const root = document.documentElement;
+    root.dataset.month = String(month);
+    const [edge, ink] = versePalettes[month - 1];
+    root.style.setProperty("--lamb-edge", edge);
+    root.style.setProperty("--accent", ink);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#d3f0ef");
   }
@@ -468,10 +472,12 @@
   const sundaySoonBtn = () => new Date().getDay() === 0
     ? `<button class="btn primary big" data-act="nav" data-v="soon">${t("오늘은 그룹에서 함께 읽고 나눕니다", "Today we read and share in your group")}</button>`
     : "";
-  const leaderNotice = () => `<a class="notice" href="${LEADERS}" target="_blank" rel="noopener noreferrer"><em><span class="notice-ico" aria-hidden="true">📣</span>${t("공지", "Notice")}</em><b>${t("줌 방장을 모집합니다", "Recruiting Zoom leaders")}</b><span>${t("2027 HIM 성경통독 방장 사인업 · 이름을 적어 주세요", "Sign up to lead a 2027 HIM Zoom reading")}</span></a>`;
+  const leaderNotice = () => `<a class="notice" href="${LEADERS}" target="_blank" rel="noopener noreferrer">
+      <header class="row notice-author"><img class="avatar" src="lamb.png" alt=""><strong>2027 HIM</strong></header>
+      <em><span class="notice-ico" aria-hidden="true">📣</span>${t("공지", "Notice")}</em><b>${t("줌 방장을 모집합니다", "Recruiting Zoom leaders")}</b><span>${t("2027 HIM 성경통독 방장 사인업 · 이름을 적어 주세요", "Sign up to lead a 2027 HIM Zoom reading")}</span></a>`;
   function infoHTML() {
     const link = (href, ico, title, sub) => `<a class="info-link" href="${href}" target="_blank" rel="noopener noreferrer">${ico}<span><b>${title}</b><small>${sub}</small></span></a>`;
-    return `<div class="home-guide">${leaderNotice()}
+    return `<div class="home-guide">
     <section class="info-block"><h3>${t("링크", "Links")}</h3>
       ${link(LINKTREE, ICO.linktree, "Linktree", "linktr.ee/him2027")}
       ${link(KAKAO, ICO.kakao, t("카카오톡", "KakaoTalk"), t("오픈채팅 · 비밀번호 " + KAKAO_PW, "Open chat · password " + KAKAO_PW))}
@@ -508,7 +514,7 @@
       : t("오늘의 말씀", "Today’s Word") + " · " + dayStamp(d.date);
     const status = isRead(d.id) ? `<span class="pct ok">${t("읽음", "Read")}</span>` : `<span class="dday">${md(d.date)}</span>`;
     return `<section class="focus"><div class="focus-top"><span class="focus-tag">${tag}</span>${status}</div>
-    <button class="focus-item" data-act="open" data-id="${d.id}"><span><b class="focus-title">${esc(passageLabel(d))}</b><span class="sub">${esc(eraName(d.era))}</span></span><span class="go">${t("시작", "Start")} &gt;</span></button></section>`;
+    <button class="focus-item" data-act="open" data-id="${d.id}"><span><b class="focus-title">${esc(passageLabel(d))}</b><span class="sub">${esc(eraName(d.era))}</span></span><span class="go">${t("읽기", "Read")} &gt;</span></button></section>`;
   }
 
   function journalHTML() {
@@ -640,11 +646,12 @@
   }
   const inFeed = () => ui.view === "community" || ui.view === "soon";
   function reflectionFeedHTML() {
-    return `${feed.unlocked === false ? `<section class="soon-card" role="status">
-        <h3>🔒 ${t("오늘의 묵상을 먼저 남겨 주세요", "Share your reflection first")}</h3>
-        <span class="sub">${t("묵상을 게시하면 다른 멤버들이 오늘 나눈 글을 볼 수 있어요. 개인으로 게시해도 열립니다. 미국 서부 시간 자정에 모든 글이 피드에서 사라집니다.", "Post a reflection to see today’s posts from others. Private posts count too. The feed clears at midnight Pacific time.")}</span>
-      </section>` : ""}
-      <section class="feed community-feed" aria-label="${ui.view === "soon" ? t("오늘의 그룹 묵상", "Today’s group reflections") : t("오늘의 묵상", "Today’s reflections")}">
+    if (feed.unlocked === false) {
+      return `<button class="btn primary big" data-act="open" data-id="${focusDay().day.id}">
+        <span aria-hidden="true">🔒</span> ${t("묵상 잠금 해제", "Unlock reflections")} ›
+      </button>`;
+    }
+    return `<section class="feed community-feed" aria-label="${ui.view === "soon" ? t("오늘의 그룹 묵상", "Today’s group reflections") : t("오늘의 묵상", "Today’s reflections")}">
       ${feed.posts.map(postHTML).join("")}
       ${feed.error ? `<p role="alert">${t("불러오지 못했어요. 새로고침해 주세요.", "Couldn’t load posts. Please refresh.")}</p>` :
         feed.loading ? `<p role="status">${t("불러오는 중…", "Loading…")}</p>` :
@@ -779,7 +786,7 @@
   function prayerHTML() {
     return `<section class="soon-card prayers">
       <h3>${t("기도제목","Prayer requests")}</h3>
-      <span class="sub">${t("이 그룹 멤버만 볼 수 있고, 누구나 서로의 기도제목을 수정할 수 있어요.", "Only this group can see these requests. Members can edit each other’s lists.")}</span>
+      <span class="sub">${t("이 그룹 멤버만 볼 수 있어요.", "Only this group can see these requests.")}</span>
       ${roster.people.map(p => `<article>
         <div class="row">${avatarHTML(p.name,p.photo)}<b>${esc(p.name)}</b>
         <button class="link" data-act="prayer-edit" data-id="${esc(p.id)}">${p.prayer?.text ? t("수정","Edit") : t("추가","Add")}</button></div>
@@ -822,18 +829,24 @@
     const members = groupStreaks();
     return `<button class="link group-back" data-act="group-list">‹ ${t("내 그룹", "My groups")}</button>
       <section class="soon-card group-summary">
-        <div class="row spread">
-          <h2>${esc(roster.group.name)}</h2>
-          <button class="link group-gear" data-act="group-settings" aria-label="${t("그룹 설정", "Group settings")}">⚙︎</button>
-        </div>
+        <h2>${esc(roster.group.name)}</h2>
         <div class="member-strip">${members.map(p => `<span role="img" title="${esc(p.name)}" aria-label="${esc(p.name)}">${avatarHTML(p.name,p.photo)}</span>`).join("")}</div>
-        <div class="row spread"><small>${t("멤버 " + members.length + "명", members.length === 1 ? "1 member" : members.length + " members")}</small>
-          <button class="link" data-act="group-refresh">${t("새로고침", "Refresh")}</button></div>
+        <small>${t("멤버 " + members.length + "명", members.length === 1 ? "1 member" : members.length + " members")}</small>
       </section>
       ${nudgeInbox()}
       ${streakBoardHTML(members)}
       ${prayerHTML()}
-      ${reflectionFeedHTML()}`;
+      ${reflectionFeedHTML()}
+      <section class="soon-card group-invite">
+        <h3>${t("그룹 초대 코드", "Invite code")}</h3>
+        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 그룹 멤버에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
+        <div class="row spread"><strong>${esc(displayInvite(roster.group.code))}</strong>
+        <button class="btn" data-act="group-copy">${t("복사", "Copy")}</button></div>
+      </section>
+      <div class="row spread">
+        <button class="link" data-act="group-refresh">${t("새로고침", "Refresh")}</button>
+        <button class="link" data-act="group-leave">${t("그룹 나가기", "Leave group")}</button>
+      </div>`;
 
   }
 
@@ -905,7 +918,7 @@
   }
 
   function homeHTML() {
-    const month = lambMonth || new Date().getMonth() + 1;
+    const month = new Date().getMonth() + 1;
     const english = S.program === "esv";
     const verse = english
       ? "The grass withers, the flower fades, but the word of our God will stand forever."
@@ -1036,7 +1049,7 @@
     const reply = !!forumThread;
     const label = reply ? t("익명 답변","Anonymous reply") : t("익명 질문","Anonymous question");
     return `${reply ? `<button class="link group-back" data-act="forum-back">‹ ${t("질문 목록","All questions")}</button>
-      <article class="soon-card forum-item"><b>${t("익명 질문","Anonymous question")}</b><p>${esc(forumThread.text)}</p></article>` : ""}
+      <article class="soon-card forum-item"><b>${t("익명 질문","Anonymous question")}</b><p>${esc(forumThread.text)}</p></article>` : `<article>${leaderNotice()}</article>`}
       <section class="soon-card">
         <label for="forum-text"><b>${label}</b></label>
         <span class="sub">${t("모든 회원이 볼 수 있어요. 이름과 프로필 사진은 표시되지 않아요.", "All members can read this. Your name and photo stay hidden.")}</span>
@@ -1111,6 +1124,10 @@
     const sampleDay = PLAN.days[0];
     const sample = S.program === "esv" ? "2027 HIM · English Standard Version" : (versesFor(sampleDay)[0] || { text: "" }).text;
     return `<h2>${t("설정", "Settings")}</h2>
+    <button class="info-link theme-choice" data-act="choose-theme" aria-haspopup="dialog">
+      <img class="lamb-preview" src="icons/${pad(lambMonth || new Date().getMonth()+1)}-192.png" alt="">
+      <span><b>${t("양 테마","Lamb theme")}</b><small>${lambMonth ? monthName(lambMonth) : t("매월 자동 변경","Automatic by month")}</small></span>
+    </button>
     <section class="set"><h3>${t("글자 크기", "Text size")}</h3>${seg("set-size", S.size, [["s", t("작게", "Small")], ["m", t("보통", "Medium")], ["l", t("크게", "Large")]])}<div class="sample"><span>${t("미리 보기", "Preview")}</span><p>${esc(sample)}</p></div></section>
     ${hasTTS ? `<section class="set"><h3>${t("읽기 속도", "Reading speed")}</h3>${seg("set-rate", S.rate, [["s", t("느리게", "Slow")], ["m", t("보통", "Normal")], ["l", t("빠르게", "Fast")]])}</section>` : ""}
     <section class="set"><h3>${t("화면 언어", "Language")}</h3>${seg("set-lang", S.lang || "ko", [["ko", "한국어"], ["en", "English"]])}</section>
@@ -1629,7 +1646,7 @@
     "choose-theme"() {
       showPanel(t("양 테마","Lamb theme"), `<button class="btn" data-act="theme" data-v="0">${!lambMonth ? "✓ " : ""}${t("매월 자동 변경","Automatic by month")}</button>
         <div class="lamb-grid">${MONTHS.map(m => `<button data-act="theme" data-v="${m.n}" aria-pressed="${lambMonth === m.n}">
-          <span class="lamb-preview" ${portraitStyle(m.n)}></span>${t(m.ko,m.short)}</button>`).join("")}</div>`);
+          <img class="lamb-preview" src="icons/${pad(m.n)}-192.png" alt="">${t(m.ko,m.short)}</button>`).join("")}</div>`);
     },
     async theme(el) {
       const month = +el.dataset.v;
@@ -1755,17 +1772,8 @@
           : t("저장하지 못했어요. 다시 시도해 주세요.", "Couldn’t save. Please try again.");
       }
     },
-    "group-settings"() {
-      showPanel(t("그룹 설정", "Group settings"), `
-        <h3>${t("그룹 초대 코드", "Invite code")}</h3>
-        <p class="sub">${t("코드를 아는 사람은 누구나 참여할 수 있어요. 그룹 멤버에게만 공유해 주세요.", "Anyone with this code can join. Share it only with your group.")}</p>
-        <div class="row spread"><strong>${esc(displayInvite(roster.group.code))}</strong>
-        <button class="btn" data-act="group-copy">${t("복사", "Copy")}</button></div>
-        <button class="link" data-act="group-leave">${t("그룹 나가기", "Leave group")}</button>`);
-    },
     "group-leave"() {
       if (confirm(t("그룹에서 나갈까요? 개인 통독 기록은 유지됩니다.", "Leave this group? Your reading progress will be saved."))) {
-        panel.close();
         refreshGroup({ action: "leave", code: roster.group.code });
       }
     },
