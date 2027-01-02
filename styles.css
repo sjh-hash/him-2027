@@ -249,15 +249,6 @@ textarea{min-height:110px;resize:vertical}
 
 .solas{padding:16px 18px 4px;background:var(--surface);border:1px solid var(--line);border-radius:16px}
 .solas h2{font-size:18px;margin:0 0 12px}
-.solas details{border-top:1px solid var(--line)}
-.solas summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;position:relative;padding:14px 24px 14px 0;list-style:none}
-.solas summary::-webkit-details-marker{display:none}
-.solas summary::after{content:"+";position:absolute;right:0;color:var(--accent);font-size:19px}
-.solas details[open] summary::after{content:"−"}
-.solas summary span,.solas cite{font-size:14px;color:var(--muted);font-style:normal}
-.solas ul{list-style:none;margin:0;padding:0 0 14px}
-.solas li+li{margin-top:12px}
-.solas p{margin:0 0 4px;font-size:calc(16px * var(--fs));line-height:1.7}
 
 .chapter-page{display:grid;gap:16px;touch-action:pan-y pinch-zoom;scroll-margin-top:calc(14px + env(safe-area-inset-top,0px))}
 .chapter-page h3{text-align:center;margin:0;font-size:20px;color:var(--accent)}
@@ -335,3 +326,11 @@ html[lang=en] .home-week .week-road-open{grid-template-columns:5.6em 1fr}
 .plan-detail strong{font-size:1.35em}
 .plan-detail .btn{width:100%;border-radius:99px}
 .plan-detail + div .sub{display:block;margin:4px 0}
+.vision-star{margin-left:auto;align-self:flex-start;flex:0 0 44px;height:44px;display:grid;place-items:center;color:var(--accent);border-radius:50%;background:var(--surface);border:1px solid var(--line)}
+#vision{width:min(92vw,500px);max-height:82dvh;border:0;padding:0;border-radius:16px;background:var(--surface);color:var(--ink)}
+#vision::backdrop{background:rgba(12,36,40,.46)}
+#vision .link{width:44px;height:44px}
+#vision h2{margin:0}
+.composer .row{flex-wrap:wrap}
+.vision-theme{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;padding:16px 0;border-top:1px solid var(--line)}
+.vision-theme span{color:var(--muted);font-size:14px}

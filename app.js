@@ -107,6 +107,9 @@
       }
     } finally {
       groupBusy = false;
+      if (ui.view === "read" && !legacyFlow && $(".composer .audience")) {
+        $(".composer .audience").outerHTML = audienceSelect(null, roster?.group || null);
+      }
       if (ui.view === "soon") {
         render();
         if (error) toast(error);
@@ -152,21 +155,6 @@
     { n: 11, ko: "11월", en: "November", short: "Nov" },
     { n: 12, ko: "12월", en: "December", short: "Dec" }
   ];
-  const THEMES = [
-    { motto: "Solus Christus", book: 42, chapter: 14, verse: 6, ko: "요 14:6", en: "John 14:6" },
-    { motto: "Sola Scriptura", book: 42, chapter: 16, verse: 13, ko: "요 16:13", en: "John 16:13" },
-    { motto: "Sola Scriptura", book: 54, chapter: 3, verse: 16, ko: "딤후 3:16", en: "2 Timothy 3:16" },
-    { motto: "Sola Fide", book: 57, chapter: 11, verse: 6, ko: "히 11:6", en: "Hebrews 11:6" },
-    { motto: "Sola Fide", book: 44, chapter: 1, verse: 17, ko: "롬 1:17", en: "Romans 1:17" },
-    { motto: "Sola Fide", book: 47, chapter: 2, verse: 16, ko: "갈 2:16", en: "Galatians 2:16" },
-    { motto: "Sola Gratia", book: 48, chapter: 2, verse: 8, ko: "엡 2:8", en: "Ephesians 2:8" },
-    { motto: "Sola Gratia", book: 44, chapter: 3, verse: 24, ko: "롬 3:24", en: "Romans 3:24" },
-    { motto: "Sola Gratia", book: 45, chapter: 15, verse: 10, ko: "고전 15:10", en: "1 Corinthians 15:10" },
-    { motto: "Soli Deo Gloria", book: 45, chapter: 10, verse: 31, ko: "고전 10:31", en: "1 Corinthians 10:31" },
-    { motto: "Soli Deo Gloria", book: 42, chapter: 15, verse: 8, ko: "요 15:8", en: "John 15:8" },
-    { motto: "Soli Deo Gloria", book: 18, chapter: 115, verse: 1, ko: "시 115:1", en: "Psalm 115:1" }
-  ];
-
   const pad = (n) => String(n).padStart(2, "0");
   const dayKey = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   const todayKey = () => dayKey(new Date());
@@ -393,21 +381,6 @@
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
       v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
-    v.querySelectorAll("[data-esv-verse]").forEach(node => {
-      const details = node.closest("details");
-      const load = async () => {
-        if (node.dataset.loaded || (details && !details.open)) return;
-        node.dataset.loaded = "1";
-        try {
-          node.textContent = (await esvText(node.dataset.esvVerse)).replace(/\[\d+\]/g, "").trim();
-        } catch {
-          delete node.dataset.loaded;
-          node.textContent = t("본문을 불러오지 못했습니다.", "Verse unavailable.");
-        }
-      };
-      if (details) details.addEventListener("toggle", load);
-      else load();
-    });
     const here = ui.view === "read" ? ui.back : ui.view;
     bar.hidden = ui.view === "setup" || ui.view === "login";
     const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Plan")]];
@@ -440,10 +413,7 @@
     }).join("");
     return `<section class="video-all"><h3>${t("리딩지저스 영상", "Reading Jesus videos")}</h3><p class="sub">${t("공식 예습 영상입니다. 누르면 영상이 열립니다.", "These are the official preview videos. Tap one to open it.")}</p>${rows}</section>`;
   }
-  const themeVerse = (th) => {
-    return ((((BIB.ko || [])[th.book] || [])[th.chapter - 1] || [])[th.verse - 1]) || "";
-  };
-  const zoomBtn = () => new Date().getDay() > 3 ? "" : `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${t("오늘 밤 10시 Zoom", "Zoom tonight at 10 PM")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
+  const zoomBtn = () => `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${new Date().getDay() <= 3 ? t("오늘 밤 10시 Zoom", "Zoom tonight at 10 PM") : t("일–수 밤 10시 Zoom", "Zoom Sun–Wed at 10 PM")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
   const sundaySoonBtn = () => new Date().getDay() === 0
     ? `<button class="btn primary big" data-act="nav" data-v="soon">${t("오늘은 그룹에서 함께 읽고 나눕니다", "Today we read and share in your group")}</button>`
     : "";
@@ -558,6 +528,9 @@
   const rawInvite = value => value.replace(/[-\s]/g, "").toUpperCase();
   const displayInvite = value => rawInvite(value).replace(/(.{4})(?=.)/g, "$1-");
 
+  const legacyFlow = new URLSearchParams(location.search).get("flow") === "community";
+  const chapterDrafts = new Map();
+  const chapterKey = () => ui.id + ":" + ui.chapter;
   let draftRef = null;
   function readingReference() {
     const current = chaptersFor(dayById(ui.id))[ui.chapter];
@@ -571,23 +544,28 @@
   function audienceLabel(value) {
     return { all: t("전체", "Everyone"), group: t("그룹", "Group"), private: t("개인", "Only me") }[value];
   }
-  function audienceSelect(post) {
+  function audienceSelect(post, group = feed.group) {
     const selected = post ? post.visibility : audience;
     return `<select class="audience" aria-label="${t("공개 범위", "Visibility")}" data-post="${post?.id || ""}" ${posting ? "disabled" : ""}>
       ${post?.previousGroup ? `<option selected disabled>${t("이전 그룹", "Previous group")}</option>` : ""}
-      ${["all","group","private"].map(v => `<option value="${v}" ${selected === v && !post?.previousGroup ? "selected" : ""} ${v === "group" && !feed.group ? "disabled" : ""}>${audienceLabel(v)}${v === "group" && feed.group ? " · " + esc(feed.group.name) : ""}</option>`).join("")}
+      ${["all","group","private"].map(v => `<option value="${v}" ${selected === v && !post?.previousGroup ? "selected" : ""} ${v === "group" && !group ? "disabled" : ""}>${audienceLabel(v)}${v === "group" && group ? " · " + esc(group.name) : ""}</option>`).join("")}
     </select>`;
+  }
+  function composerHTML(reader = false) {
+    const reference = reader ? readingReference() : draftRef;
+    const text = reader ? chapterDrafts.get(chapterKey()) || "" : draft;
+    return `<section class="soon-card composer">
+        <h3><label for="reflection">${t("오늘의 묵상은?", "What’s your reflection today?")}</label></h3>
+        ${reference ? `<strong class="post-reference">${esc(referenceLabel(reference))}</strong>` : ""}
+        <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(text)}</textarea>
+        <div class="row spread">${audienceSelect(null, reader ? roster?.group || null : feed.group)}<button class="btn primary" data-act="publish" ${editingPost || posting ? "disabled" : ""}>${reader ? t("묵상 남기기", "Post reflection") : t("게시하기", "Post")}</button></div>
+        <span class="sub">${t("전체 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
+      </section>`;
   }
   function communityHTML() {
     return `<div class="row spread"><h2>${t("커뮤니티", "Community")}</h2>
       <button class="link" data-act="feed-refresh" ${editingPost || posting ? "disabled" : ""}>${t("새로고침", "Refresh")}</button></div>
-      <section class="soon-card composer">
-        <h3><label for="reflection">${t("오늘의 묵상은?", "What’s your reflection today?")}</label></h3>
-        ${draftRef ? `<strong class="post-reference">${esc(referenceLabel(draftRef))}</strong>` : ""}
-        <textarea id="reflection" maxlength="2000" ${posting ? "disabled" : ""} placeholder="${t("마음에 남은 말씀과 생각을 적어 주세요.", "Write about the passage and your thoughts.")}">${esc(draft)}</textarea>
-        <div class="row spread">${audienceSelect()}<button class="btn primary" data-act="publish" ${editingPost || posting ? "disabled" : ""}>${t("게시하기", "Post")}</button></div>
-        <span class="sub">${t("전체 글은 로그인한 모든 회원에게 보입니다.", "Everyone includes all signed-in members.")}</span>
-      </section>
+      ${legacyFlow ? composerHTML() : `<button class="btn primary" data-act="open" ${editingPost || posting ? "disabled" : ""} data-id="${focusDay().day.id}">${t("말씀 읽고 묵상 남기기", "Read and reflect")} ›</button>`}
       ${feed.unlocked === false ? `<section class="soon-card" role="status">
         <h3>🔒 ${t("오늘의 묵상을 먼저 남겨 주세요", "Share your reflection first")}</h3>
         <span class="sub">${t("묵상을 게시하면 다른 멤버들이 오늘 나눈 글을 볼 수 있어요. 개인으로 게시해도 열립니다. 미국 서부 시간 자정에 모든 글이 피드에서 사라집니다.", "Post a reflection to see today’s posts from others. Private posts count too. The feed clears at midnight Pacific time.")}</span>
@@ -665,11 +643,15 @@
   }
   async function changePost(change) {
     if (posting) return;
+    const key = ui.view === "read" ? chapterKey() : null;
+    let published = false;
+    const group = key ? roster?.group : feed.group;
     posting = true;
-    render();
+    if (key) $(".composer").outerHTML = composerHTML(true);
+    else render();
     try {
       const res = await fetch("/api/community", { method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({ ...change, code: feed.group?.code }) });
+        body:JSON.stringify({ ...change, code: group?.code }) });
       if (!res.ok) throw new Error();
       if (change.action === "edit") {
         const post = feed.posts.find(p => p.id === change.id);
@@ -678,11 +660,14 @@
       if (change.action === "delete") feed.posts = feed.posts.filter(p => p.id !== change.id);
       editingPost = null;
       if (change.action === "create") { draft = ""; draftRef = null; audience = "private"; }
+      if (key) { chapterDrafts.delete(key); published = true; }
       toast(t("저장했습니다.", "Saved."));
     } catch { toast(t("저장하지 못했어요. 다시 시도해 주세요.", "Couldn’t save. Please try again.")); }
     finally {
       posting = false;
-      if (ui.view === "community") change.action === "edit" ? render() : loadFeed();
+      if (key && ui.view === "read" && key === chapterKey() && published) go("community");
+      else if (key && ui.view === "read") $(".composer").outerHTML = composerHTML(true);
+      else if (ui.view === "community") change.action === "edit" ? render() : loadFeed();
     }
   }
   document.addEventListener("change", e => {
@@ -734,13 +719,8 @@
       "Soli Deo Gloria": t("오직 하나님께 영광", "Glory to God alone")
     };
     return `<section class="solas">
-      <h2>${t("다섯 가지 솔라", "The Five Solas")}</h2>
-      ${Object.entries(meanings).map(([motto, meaning]) => `<details>
-        <summary><b lang="la">${motto}</b><span>${meaning}</span></summary>
-        <ul>${THEMES.filter(th => th.motto === motto).map(th => `<li>${S.program === "esv"
-          ? `<p>${esvTheme(th.en)}</p><cite>${esc(th.en)} (ESV)</cite>`
-          : `<p>${esc(themeVerse(th))}</p><cite>${esc(th.ko)}</cite>`}</li>`).join("")}</ul>
-      </details>`).join("")}
+      <div class="row spread"><h2 id="vision-title">HIM Vision</h2><form method="dialog"><button class="link" aria-label="${t("닫기","Close")}">✕</button></form></div>
+      ${Object.entries(meanings).map(([motto, meaning]) => `<div class="vision-theme"><b lang="la">${motto}</b><span>${meaning}</span></div>`).join("")}
     </section>`;
   }
 
@@ -803,12 +783,15 @@
     const verse = english
       ? "The grass withers, the flower fades, but the word of our God will stand forever."
       : BIB.ko[22][39][7];
-    return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div></div>
+    return `<div class="hero compact">${mark()}<div><h1>2027 HIM 통독</h1><span class="sub">HE IS THE MESSAGE</span><span class="sub">${esc(todayLabel())}</span></div>
+      <button class="vision-star" data-act="vision" aria-label="HIM Vision" aria-haspopup="dialog" title="HIM Vision">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 8.5 22 9.5 17 14.5 18.2 22 12 18.5 5.8 22 7 14.5 2 9.5 9 8.5Z" fill="#ffdb79" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button></div>
     <div class="month-banner"><img src="${calSrc(month)}" alt="${esc(monthName(month))}"></div>
     ${focusHTML()}${zoomBtn()}${sundaySoonBtn()}
     ${homeWeekHTML()}
     <blockquote class="verse-day"><p>${esc(verse)}</p><cite>${english ? "Isaiah 40:8 (ESV)" : "이사야 40:8"}</cite></blockquote>
-    ${solasHTML()}`;
+    <dialog id="vision" aria-labelledby="vision-title">${solasHTML()}</dialog>`;
   }
 
   function settingsHTML() {
@@ -832,9 +815,6 @@
     <p class="sub center">Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), copyright © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. ESV audio © Crossway.</p>`;
   }
 
-  function esvTheme(ref) {
-    return `<span data-esv-verse="${esc(ref)}">${t("불러오는 중…", "Loading…")}</span>`;
-  }
 
   async function esvText(ref) {
     const response = await fetch("/api/esv?q=" + encodeURIComponent(ref), { cache: "no-store" });
@@ -896,6 +876,10 @@
     ui.chapter = next;
     const page = $(".chapter-page");
     page.innerHTML = chapterHTML(day);
+    if (!legacyFlow) {
+      audience = "private";
+      $(".composer").outerHTML = composerHTML(true);
+    }
     bindReader(page, day);
     page.focus({ preventScroll: true });
     page.scrollIntoView({ block: "start" });
@@ -1011,6 +995,7 @@
     sayStop();
     if (ui.view !== "read") ui.back = ui.view;
     const sameDay = ui.id === day.id;
+    if (!legacyFlow) audience = "private";
     ui.id = day.id;
     ui.view = "read";
     ui.chapter = chaptersFor(day).findIndex(matches);
@@ -1051,7 +1036,7 @@
     const missing = d.passages.filter((p) => p.missing);
     const idx = PLAN.days.indexOf(d);
     const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
-    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "community" ? t("커뮤니티", "Community") : ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
@@ -1059,7 +1044,7 @@
     ${missing.length ? `<p class="tip">${t("계획표에는 " + missing.map((p) => p.ko).join(", ") + "로 적혀 있지만, 레위기는 27장까지입니다. 이 범위의 본문은 없습니다.", "The plan lists " + missing.map((p) => p.en).join(", ") + ", but Leviticus ends at chapter 27. There is no text for that range.")}</p>` : ""}
     <span class="sub center">${t("구절을 눌러 형광펜이나 북마크를 추가하세요.", "Tap a verse to highlight or bookmark it.")}</span>
     <section class="chapter-page" tabindex="-1">${chapterHTML(d)}</section>
-    <section class="reflect">
+    ${legacyFlow ? `<section class="reflect">
       <label>${t("마음에 남은 한 줄", "One line that stayed with you")}
         <textarea id="note" maxlength="280" placeholder="${t("개인 묵상 적어 주세요", "Write your personal reflection")}">${esc(note.text || "")}</textarea>
       </label>
@@ -1068,7 +1053,9 @@
         ${isRead(d.id) ? `<button class="btn" data-act="unread">${t("읽음 취소", "Undo read")}</button>` : ""}
       </div>
       <button class="link" data-act="share-note">${t("커뮤니티에 묵상 공유하기", "Share reflection in Community")} ›</button>
-    </section>
+    </section>` : `${readingReference() ? composerHTML(true) : ""}
+    ${note.text ? `<details class="soon-card"><summary>${t("기존 개인 묵상","Saved personal reflection")}</summary><p>${esc(note.text)}</p></details>` : ""}
+    <button class="btn" data-act="${isRead(d.id) ? "unread" : "mark-read"}" data-id="${d.id}">${isRead(d.id) ? t("읽음 취소","Undo read") : t("오늘 분량 읽음으로 표시","Mark day as read")}</button>`}
     <div class="row spread">
       ${prev ? `<button class="link" data-act="open" data-id="${prev.id}">‹ ${md(prev.date)}</button>` : "<span></span>"}
       ${next ? `<button class="link" data-act="open" data-id="${next.id}">${md(next.date)} ›</button>` : "<span></span>"}
@@ -1187,7 +1174,7 @@
     setTimeout(() => o.remove(), 3600);
   }
   function go(view) {
-    if (view === "community" && !draft) draftRef = ui.view === "read" ? readingReference() : null;
+    if (legacyFlow && view === "community" && !draft) draftRef = ui.view === "read" ? readingReference() : null;
     if (ui.view === "community" && view === "community" && editingPost) return;
     if (ui.view === "community" && view !== "community") {
       editingPost = null;
@@ -1195,6 +1182,7 @@
       feed = { posts: [] };
       audience = "private";
     }
+    if (!legacyFlow) audience = "private";
     ui.view = view;
     if (view !== "journal") ui.journalEdit = null;
     if (view === "community") loadFeed();
@@ -1291,6 +1279,11 @@
     "feed-refresh"() { loadFeed(); },
     "feed-more"() { loadFeed(true); },
     publish() {
+      if (ui.view === "read") {
+        const text = $("#reflection").value.trim();
+        if (!text) return $("#reflection").focus();
+        return changePost({ action:"create", text, reference:readingReference(), visibility:audience });
+      }
       if (!draft.trim()) return $("#reflection").focus();
       changePost({action:"create", text:draft.trim(), reference:draftRef, visibility:audience});
     },
@@ -1321,6 +1314,7 @@
       audience = "private";
       go("community");
     },
+    vision() { $("#vision").showModal(); },
     nav(el) { if (!Auth.user) return; go(el.dataset.v); },
     "kakao-login"() {
       if (!Auth.login()) toast(t("카카오 로그인을 아직 연결하지 못했습니다.", "Kakao login is not connected yet."));
@@ -1334,6 +1328,7 @@
       draft = "";
       draftRef = null;
       audience = "private";
+      chapterDrafts.clear();
       marks = {};
       roster = null;
       render();
@@ -1359,15 +1354,22 @@
     "set-prog"(el) { S.program = el.dataset.v; saveS(); render(); toast(t(programName(S.program) + "로 바꿨습니다.", "Switched to " + programName(S.program) + ".")); },
     "prog-menu"() { progMenu($(".pp .menu").hidden); },
     "prog-switch"(el) {
-      const draft = $("#note").value;
+      const draft = $("#note")?.value;
       sayStop();
       S.program = el.dataset.v;
       saveS();
       render();
-      $("#note").value = draft;
+      if ($("#note")) $("#note").value = draft;
     },
     "plan-date"(el) { ui.planDate = el.dataset.v; render(); },
     open(el) {
+      if (!legacyFlow && !roster && !groupBusy) refreshGroup();
+      if (!legacyFlow) audience = "private";
+      if (ui.view === "community") {
+        if (editingPost || posting) return;
+        ++feedRequest;
+        ui.back = "community";
+      }
       if (ui.view === "plan" || ui.view === "home" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
       ui.view = "read"; ui.chapter = 0; ui.id = el.dataset.id; render(); window.scrollTo(0, 0);
     },
@@ -1468,7 +1470,8 @@
   document.addEventListener("input", (e) => {
     if (e.target.id === "post-text" && editingPost) editingPost.text = e.target.value;
     if (e.target.id === "reflection") {
-      draft = e.target.value;
+      if (ui.view === "read") chapterDrafts.set(chapterKey(), e.target.value);
+      else draft = e.target.value;
     }
     if (e.target.id === "group-code" && !e.isComposing) {
       const field = e.target;
