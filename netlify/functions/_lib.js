@@ -156,3 +156,16 @@ export function mergeMarks(previous, incoming) {
   }
   return marks;
 }
+
+// Use one calendar day for the whole community, including daylight saving changes.
+export const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" });
+// Find the next Pacific midnight even on 23- and 25-hour days.
+export function nextMidnight(now, today) {
+  let low = now, high = now + 26 * 3600000;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (calendar.format(mid) === today) low = mid;
+    else high = mid;
+  }
+  return high;
+}

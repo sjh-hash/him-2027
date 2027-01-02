@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { cleanPhoto, groupStore, json, progressStore, readSession } from "./_lib.js";
+import { calendar, nextMidnight, cleanPhoto, groupStore, json, progressStore, readSession } from "./_lib.js";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const day = 24 * 60 * 60 * 1000;
@@ -10,6 +10,9 @@ export default async function group(req, context, stores) {
   const user = readSession(req);
   if (!user) return json({ error: "login" }, 401);
   if (!["GET", "POST"].includes(req.method)) return json({ error: "method" }, 405);
+  const now = Date.now();
+  const today = calendar.format(now);
+  const sentToday = record => !!record?.at && calendar.format(record.at) === today;
   const groups = stores?.groups ?? groupStore();
   const progress = stores?.progress ?? progressStore();
   const key = "membership/" + user.id;
@@ -33,8 +36,8 @@ export default async function group(req, context, stores) {
       if (recipient?.code !== membership.code) return json({ error: "changed" }, 409);
       const pair = nudgeKey(membership.code, user.id, target);
       const last = await read(groups, pair);
-      if (last?.at > Date.now() - day) return json({ error: "recent" }, 429);
-      await groups.setJSON(pair, { at: Date.now() });
+      if (sentToday(last)) return json({ error: "recent" }, 429);
+      await groups.setJSON(pair, { at: now });
     } else {
       if (membership) return json({ error: "changed" }, 409);
       let code;
@@ -75,12 +78,12 @@ export default async function group(req, context, stores) {
     const cutoff = Date.now() - day;
     return {
       id, me: id === user.id,
-      nudged: sent?.at > cutoff,
+      nudged: sentToday(sent),
       receivedAt: received?.at > cutoff ? received.at : 0,
       name: saved?.settings?.name || member.name || "HIM",
       photo: cleanPhoto(saved?.photo || member.photo),
       streak: saved?.streak || 0
     };
   }));
-  return json({ group: { name: info.name, code }, people: people.filter(Boolean) });
+  return json({ resetsAt: nextMidnight(now, today), group: { name: info.name, code }, people: people.filter(Boolean) });
 }

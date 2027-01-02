@@ -1,18 +1,6 @@
-import { cleanPhoto, progressStore, groupStore, json, readSession } from "./_lib.js";
+import { calendar, nextMidnight, cleanPhoto, progressStore, groupStore, json, readSession } from "./_lib.js";
 
 const chapterCounts = [50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,3,2,14,4,28,16,24,21,28,16,16,13,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];
-// Use one calendar day for the whole community, including daylight saving changes.
-const calendar = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" });
-// Find the next Pacific midnight even on 23- and 25-hour days.
-function nextMidnight(now, today) {
-  let low = now, high = now + 26 * 3600000;
-  while (high - low > 1) {
-    const mid = Math.floor((low + high) / 2);
-    if (calendar.format(mid) === today) low = mid;
-    else high = mid;
-  }
-  return high;
-}
 const prefix = "reflections/";
 const read = (store, key) => store.get(key, { type: "json" });
 

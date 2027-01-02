@@ -57,6 +57,20 @@ test("signed-in accounts only see their current group's streaks", async () => {
   assert.deepEqual(await inbox("c"), ["a"]);
   assert.deepEqual(await inbox("d"), []);
   await request("c", nudge("a"));
+  const realNow = Date.now;
+  try {
+    const midnight = Date.parse("2027-07-02T07:00:00Z");
+    Date.now = () => midnight - 1000;
+    assert.equal((await request("d", nudge("c"))).resetsAt, midnight);
+    await request("d", nudge("c"), 429);
+    Date.now = () => midnight;
+    assert.equal((await request("d")).people.find(p => p.id === "c").nudged, false);
+    await request("d", nudge("c"));
+    await request("d", nudge("c"), 429);
+  } finally {
+    Date.now = realNow;
+  }
+  stores.groups.delete("nudges/" + a.group.code + "/d/c");
   stores.groups.setJSON("nudges/" + a.group.code + "/a/c", { at: Date.now() - 86400001 });
   assert.deepEqual(await inbox("c"), []);
   await request("a", nudge("c"));

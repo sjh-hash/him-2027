@@ -81,6 +81,15 @@
     try { localStorage.setItem(SK, JSON.stringify(S)); localStorage.setItem(MK, JSON.stringify(M)); } catch (e) {}
     await syncProgress();
   }
+  let nudgeTimer;
+  function resetNudges() {
+    if (!roster?.resetsAt || Date.now() < roster.resetsAt) return;
+    roster.resetsAt = null;
+    for (const person of roster.people) person.nudged = false;
+    if (ui.view === "soon" && !groupBusy) render();
+  }
+  document.addEventListener("visibilitychange", resetNudges);
+  window.addEventListener("pageshow", resetNudges);
   async function refreshGroup(change) {
     if (!Auth.user || groupBusy) return;
     const account = Auth.user;
@@ -92,6 +101,8 @@
       const result = await Auth.loadGroup(change);
       if (Auth.user === account) {
         roster = result;
+        clearTimeout(nudgeTimer);
+        if (result.resetsAt) nudgeTimer = setTimeout(resetNudges, Math.max(0, result.resetsAt - Date.now() + 10));
         updateGroupBadge();
         if (change?.action === "nudge") toast(t("응원을 보냈어요!", "Nudge sent!"));
       }
@@ -99,7 +110,7 @@
       if (e.message === "recent") {
         const person = roster?.people.find(p => p.id === change?.target);
         if (person) person.nudged = true;
-        error = t("24시간 안에 이미 응원을 보냈어요.", "Already nudged in the last 24 hours.");
+        error = t("오늘은 이미 응원을 보냈어요.", "Already nudged today.");
       } else if (e.message === "code") error = t("그룹 코드를 확인해 주세요.", "Check your invite code.");
       else {
         roster = null;
@@ -311,7 +322,7 @@
     return `<section class="soon-card streak-board">
       <h3><i aria-hidden="true">🔥</i> ${t("연속 읽기", "Streaks")}</h3>
       <p class="sub">${esc(lead)}</p>
-      ${rows.length > 1 ? `<p class="sub">${t("한 사람에게 24시간에 한 번 응원을 보낼 수 있어요.", "Nudge each member once every 24 hours.")}</p>` : ""}
+      ${rows.length > 1 ? `<p class="sub">${t("한 사람에게 하루 한 번 응원할 수 있어요. 미국 서부 시간 자정에 초기화됩니다.", "Nudge each member once a day. Resets at midnight Pacific time.")}</p>` : ""}
       <ol class="ranks">${rows.map((r, i) => `<li class="${r.streak === top.streak && top.streak > 0 ? "lead" : ""}${r.me ? " me" : ""}"><span>${i + 1}</span>${avatarHTML(r.name, r.photo)}<b>${esc(r.name)}${r.me && rows.length > 1 ? ` <small>${t("나", "You")}</small>` : ""}</b><em>${r.streak ? `<i aria-hidden="true">🔥</i>` : ""}${r.streak}${t("일", "d")}</em>${nudgeButton(r)}</li>`).join("")}</ol>
     </section>`;
   }
