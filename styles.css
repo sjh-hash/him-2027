@@ -84,12 +84,6 @@ a.btn.primary{color:var(--accent-ink)}
 .focus-item{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;padding:4px 0}
 .focus-item>span:first-child{display:flex;flex-direction:column;min-width:0}
 .go{flex:none;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:14px;border-radius:999px;padding:9px 14px}
-.week-road{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:16px 14px 14px;display:flex;flex-direction:column;gap:10px}
-.week-road h3{margin:0;font-size:18px;font-weight:700}
-.week-road-head{align-items:flex-start}
-.week-road-head .sub{display:block;margin-top:2px}
-.week-preview{display:flex;flex-direction:column;gap:8px}
-.week-preview h4{margin:4px 0 0;font-size:15px;font-weight:700}
 .week-road-list{display:flex;flex-direction:column;gap:8px}
 .week-road-row{display:grid;grid-template-columns:1fr 28px;gap:10px;align-items:center;width:100%;padding:8px 10px 8px 12px;border-radius:12px;background:color-mix(in srgb,var(--blank) 55%,var(--surface))}
 .week-road-row.cur{background:color-mix(in srgb,var(--done) 14%,var(--surface))}
@@ -105,8 +99,6 @@ a.btn.primary{color:var(--accent-ink)}
 .streak-n span{font-size:13px;color:var(--muted);font-weight:600;display:inline-flex;align-items:center;gap:4px}
 .streak-n i,.streak-board h3 i,.ranks em i{font-style:normal;font-size:1em;line-height:1}
 .streak .sub{margin:0}
-.week-nav{display:flex;gap:4px}
-.week-nav .link{min-height:32px;min-width:28px;font-size:20px;color:var(--accent)}
 .streak-board .sub{margin:0}
 .ranks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .ranks li{display:grid;grid-template-columns:24px 36px minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--blank)}
@@ -135,17 +127,7 @@ a.btn.primary{color:var(--accent-ink)}
 .verse-day p{margin:0;font-size:calc(17px*var(--fs));line-height:1.85}
 .verse-day cite{font-style:normal;font-size:13px;font-weight:500;color:var(--accent)}
 .verse-day::before{content:"";width:28px;height:1px;background:var(--accent);opacity:.5;margin:0 auto 10px}
-.wlist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
-.wrow{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;padding:10px 14px;border-top:1px solid var(--line)}
-.wrow:first-child{border-top:0}
-.wrow-main{display:flex;align-items:baseline;gap:8px;min-width:0}
-.wrow-main b{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wrow-main .sub{flex:none}
-.wrow.cur{background:color-mix(in srgb,var(--accent) 12%,var(--surface));box-shadow:inset 3px 0 0 var(--accent)}
-.wrow.cur .road-num{background:var(--accent);color:var(--accent-ink)}
-.wrow.pass .road-num{background:var(--done);color:var(--bg)}
 .road-num{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;background:var(--blank);color:var(--almost);font-variant-numeric:tabular-nums}
-.wrow .road-num{width:28px;height:28px;font-size:13px}
 .pct{font-size:12px;font-weight:600;margin-left:6px;white-space:nowrap}
 .ok{color:var(--done)} .soso{color:var(--almost)} .bad{color:var(--miss)}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:4;background:color-mix(in srgb,var(--surface) 92%,transparent);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px);backdrop-filter:blur(8px)}
@@ -218,34 +200,6 @@ textarea{min-height:110px;resize:vertical}
 .reflect{display:flex;flex-direction:column;gap:10px;padding-top:8px}
 .event{display:flex;gap:10px;align-items:baseline;padding:12px 14px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--almost) 10%,var(--surface))}
 .event b{font-variant-numeric:tabular-nums}
-.planlist .era{padding:12px 14px 4px}
-.planlist .wrow .road-num{width:42px;border-radius:10px;font-size:12px}
-.cal-section{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:14px 12px 12px;display:flex;flex-direction:column;gap:12px}
-.cal-section .cal-nav{margin:0}
-.cal-section .cal-nav b{font-size:28px;line-height:1}
-.months{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
-.months button{flex:none;min-height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:600;color:var(--muted)}
-.months button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.cal-section .month-theme{border:0;background:color-mix(in srgb,var(--bg) 70%,var(--surface));padding:12px 14px}
-.cal-section .month-theme p{font-size:calc(16px*var(--fs));line-height:1.7}
-.cal-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;background:#f7f1e4}
-.cal-card{display:block;width:100%;padding:0;border:0;border-radius:0;overflow:hidden;background:transparent}
-@media (max-width:720px){
-  .cal-scroll .cal-card{width:720px}
-  .cal-scroll .cal-card img{width:720px;max-width:none}
-}
-.cal-card img,.cal-view img{display:block;width:100%;height:auto}
-body.cal-open{overflow:hidden}
-.cal-view{position:fixed;inset:0;z-index:12;background:#1a3d42;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px))}
-.cal-view-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;color:#f4fffe;margin-bottom:8px}
-.cal-view-bar .link{color:#f4fffe;justify-self:start}
-.cal-view-bar b{font-family:var(--serif);font-size:20px}
-.cal-view-scroll{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center;justify-content:center}
-.cal-view img{width:min(100%,1100px);max-height:calc(100dvh - 70px);object-fit:contain;background:var(--bg);border-radius:8px}
-@media (max-width:720px){
-  .cal-view-scroll{align-items:flex-start;justify-content:flex-start}
-  .cal-view img{width:780px;max-width:none;max-height:none;margin:0}
-}
 .hint-txt{user-select:none}
 .timer{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px;min-height:26px}
 .timer.over,.sub.late{color:var(--miss);border-color:var(--miss)}

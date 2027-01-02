@@ -16,8 +16,6 @@
   const KAKAO_PW = "him2027";
   const CONTACT_ID = "yujin_y";
   // Flip these to show or hide a section. Leave the code in place so a later restore is just a switch.
-  const SHOW_MONTH_SECTION = true;
-  const SHOW_WEEK_ROAD = false;
   const SHOW_JOURNAL = false;
 
   const SK = "meletao-settings";
@@ -136,10 +134,7 @@
     view: "login",
     id: null,
     back: "home",
-    planMonth: null,
-    planWeek: null,
     journalEdit: null,
-    cal: null,
     setup: { program: S.program || "krv" }
   };
   const MONTHS = [
@@ -202,13 +197,7 @@
     return m ? (S.lang === "en" ? m.en : m.ko) : "";
   };
   const calSrc = (n) => "calendars/" + pad(n) + ".jpg";
-  function planMonth() {
-    if (ui.planMonth) return ui.planMonth;
-    const f = focusDay();
-    return f && f.day ? +f.day.date.slice(5, 7) : 1;
-  }
   function themeMonth() {
-    if ((ui.view === "plan" && SHOW_MONTH_SECTION) || ui.cal) return planMonth();
     if (ui.view === "read") {
       const d = dayById(ui.id);
       if (d) return +d.date.slice(5, 7);
@@ -337,34 +326,6 @@
       <ol class="ranks">${rows.map((r, i) => `<li class="${r.streak === top.streak && top.streak > 0 ? "lead" : ""}${r.me ? " me" : ""}"><span>${i + 1}</span>${avatarHTML(r.name, r.photo)}<b>${esc(r.name)}${r.me && rows.length > 1 ? ` <small>${t("나", "You")}</small>` : ""}</b><em>${r.streak ? `<i aria-hidden="true">🔥</i>` : ""}${r.streak}${t("일", "d")}</em>${nudgeButton(r)}</li>`).join("")}</ol>
     </section>`;
   }
-  function planWeekSunday() {
-    if (ui.planWeek) return ui.planWeek;
-    const todaySun = weekSunday(todayKey());
-    if (weekDaysFor(todaySun).length || weekPreviewVideos(todaySun).length) return todaySun;
-    return weekSunday(focusDay().day.date);
-  }
-  function shiftDay(k, n) {
-    const [y, m, d] = k.split("-").map(Number);
-    return dayKey(new Date(y, m - 1, d + n));
-  }
-  function saturdayPreviewSunday(k) {
-    const [y, m, d] = k.split("-").map(Number);
-    if (new Date(y, m - 1, d).getDay() !== 6) return "";
-    return shiftDay(k, 1);
-  }
-  function weekTitle(sun) {
-    const [y, m] = sun.split("-").map(Number);
-    let n = 0;
-    for (let day = 1; day <= +sun.slice(8); day++) {
-      if (new Date(y, m - 1, day).getDay() === 0) n++;
-    }
-    const names = S.lang === "en" ? ["", "Week 1", "Week 2", "Week 3", "Week 4", "Week 5"] : ["", "첫째 주", "둘째 주", "셋째 주", "넷째 주", "다섯째 주"];
-    return monthName(m) + " · " + (names[n] || names[1]);
-  }
-  function weekPreviewVideos(sun) {
-    const previewSun = saturdayPreviewSunday(shiftDay(sun, 6));
-    return previewSun ? weekVideos(previewSun) : [];
-  }
   function focusDay() {
     const k = todayKey();
     const today = PLAN.days.find((d) => d.date === k);
@@ -401,7 +362,6 @@
 
   const ICONS = {
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg>',
-    plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
     journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4" stroke-linecap="round"/></svg>',
     community: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>',
     soon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.4"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S14 16 14.6 19"/><path d="M14.2 14.8c1.7.2 3.2 1.3 3.8 3.4"/></svg>',
@@ -417,7 +377,6 @@
     document.documentElement.lang = S.lang === "en" ? "en" : "ko";
     document.documentElement.dataset.size = S.size;
     applyTheme();
-    document.body.classList.toggle("cal-open", !!ui.cal);
     const v = $("#view"), bar = $("#tabbar");
     if (!Auth.user) {
       ui.view = "login";
@@ -430,7 +389,7 @@
     } else {
       if (ui.view === "login") ui.view = S.onboarded && S.program ? "home" : "setup";
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
-      v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
+      v.innerHTML = ({ setup: setupHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
     v.querySelectorAll("[data-esv-verse]").forEach(node => {
       const details = node.closest("details");
@@ -448,7 +407,7 @@
       else load();
     });
     const here = ui.view === "read" ? ui.back : ui.view;
-    bar.hidden = ui.view === "setup" || ui.view === "login" || !!ui.cal;
+    bar.hidden = ui.view === "setup" || ui.view === "login";
     const tabs = [["home", t("홈", "Home")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
     tabs.push(["soon", t("그룹", "Group")], ["community", t("커뮤니티", "Community")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
@@ -466,18 +425,9 @@
     zoom: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#2D8CFF"/><path fill="#fff" d="M6.2 8.4h7.1c.7 0 1.2.5 1.2 1.2v4.8c0 .7-.5 1.2-1.2 1.2H6.2c-.7 0-1.2-.5-1.2-1.2V9.6c0-.7.5-1.2 1.2-1.2zm9.3 1.5 3.1-1.8c.4-.2.9.1.9.6v6.6c0 .5-.5.8-.9.6l-3.1-1.8V9.9z"/></svg>',
     youtube: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#ff0033"/><path fill="#fff" d="M10 8.4v7.2l6.2-3.6z"/></svg>'
   };
-  const videoById = (id) => VIDEOS.all.find((v) => v.id === id);
   const videoName = (v) => (S.lang === "en" ? v.en : v.ko);
-  function weekVideos(sun) {
-    return ((VIDEOS.weeks && VIDEOS.weeks[sun]) || []).map(videoById).filter(Boolean);
-  }
   function videoLinkHTML(v) {
     return `<a class="info-link" href="${esc(v.href)}" target="_blank" rel="noopener noreferrer">${ICO.youtube}<span><b>${esc(videoName(v))}</b><small>${t("리딩지저스 영상 보기", "Watch the Reading Jesus video")}</small></span></a>`;
-  }
-  function weekVideoHTML(sun) {
-    const list = weekVideos(sun || weekSunday(focusDay().day.date));
-    if (!list.length) return "";
-    return `<section class="soon-card video-week"><h3>${t("이번 주 리딩지저스 영상", "This week’s Reading Jesus video")}</h3>${list.map(videoLinkHTML).join("")}</section>`;
   }
   function allVideosHTML() {
     let vol = "";
@@ -490,12 +440,6 @@
   }
   const themeVerse = (th) => {
     return ((((BIB.ko || [])[th.book] || [])[th.chapter - 1] || [])[th.verse - 1]) || "";
-  };
-  const themeHTML = (month) => {
-    const th = THEMES[month - 1];
-    if (!th) return "";
-    const ref = S.lang === "en" ? th.en : th.ko;
-    return `<section class="month-theme"><span class="sub">${esc(monthName(month))} · ${t("이 달의 말씀", "This month’s word")}</span><b>${esc(th.motto)}</b><p>${S.program === "esv" ? esvTheme(th.en) : esc(themeVerse(th))}</p><cite>${esc(ref)}</cite></section>`;
   };
   const zoomBtn = () => new Date().getDay() > 3 ? "" : `<a class="btn primary big zoom" href="${ZOOM}" target="_blank" rel="noopener noreferrer">${t("오늘 밤 10시 Zoom", "Zoom tonight at 10 PM")}<span>${t("(바로 참여하기)", "(Join now)")}</span></a>`;
   const sundaySoonBtn = () => new Date().getDay() === 0
@@ -531,23 +475,6 @@
     const [y, m, d] = sun.split("-").map(Number);
     const sat = dayKey(new Date(y, m - 1, d + 6));
     return PLAN.days.filter((day) => day.date >= sun && day.date <= sat);
-  }
-
-  function weekRoadHTML(sun) {
-    const week = weekDaysFor(sun || planWeekSunday());
-    const videos = weekPreviewVideos(sun || planWeekSunday());
-    return `<section class="week-road">
-      <div class="row spread week-road-head">
-        <div>
-          <h3>${t("주간 읽기 분량", "This week’s readings")}</h3>
-          <span class="sub">${esc(weekTitle(sun || planWeekSunday()))}</span>
-        </div>
-        <span class="week-nav"><button class="link" data-act="plan-week" data-d="-7" aria-label="${t("지난주", "Previous week")}">‹</button><button class="link" data-act="plan-week" data-d="7" aria-label="${t("다음주", "Next week")}">›</button></span>
-      </div>
-      ${weeklyRows(week)}
-      ${videos.length ? `<div class="week-preview"><h4>${t("토요일 예습 영상", "Saturday preview")}</h4>${videos.map(videoLinkHTML).join("")}</div>` : ""}
-      ${!week.length && !videos.length ? `<p class="sub">${t("이 주는 통독 분량이나 예습 영상이 없습니다.", "No reading or preview video for this week.")}</p>` : ""}
-    </section>`;
   }
 
   function weeklyRows(week) {
@@ -829,59 +756,6 @@
     ${solasHTML()}`;
   }
 
-  function planListHTML() {
-    const k = todayKey();
-    const focus = focusDay().day;
-    let era = null, html = "";
-    const items = [];
-    PLAN.days.forEach((d) => items.push({ type: "day", date: d.date, d }));
-    PLAN.events.forEach((e) => items.push({ type: "event", date: e.date, e }));
-    items.sort((a, b) => a.date.localeCompare(b.date) || (a.type === "event" ? 1 : -1));
-    items.forEach((it) => {
-      if (it.type === "event") {
-        html += `<div class="event"><b>${md(it.date)}</b><span>${esc(S.lang === "en" ? it.e.en : it.e.ko)}</span></div>`;
-        return;
-      }
-      const d = it.d;
-      if (d.era !== era) {
-        era = d.era;
-        html += `<h3 class="era">${esc(eraName(era))}</h3>`;
-      }
-      const cur = d.date === k || (focus && focus.id === d.id);
-      const status = isRead(d.id) ? t("읽음", "Read") : d.date === k ? t("오늘", "Today") : d.date < k ? t("읽지 않음", "Unread") : t("예정", "Upcoming");
-      html += `<button class="wrow${cur ? " cur" : ""}${isRead(d.id) ? " pass" : ""}" data-act="open" data-id="${d.id}">
-        <span class="road-num">${isRead(d.id) ? "✓" : md(d.date)}</span>
-        <span class="wrow-main"><b>${esc(passageLabel(d))}</b><span class="sub">${status}</span></span>
-        <span class="sub">${isRead(d.id) ? t("읽음", "Read") : "–"}</span></button>`;
-    });
-    return `<div class="wlist planlist">${html}</div>`;
-  }
-
-  function planHTML() {
-    const done = PLAN.days.filter((d) => isRead(d.id)).length;
-    const month = planMonth();
-    const prev = month === 1 ? 12 : month - 1;
-    const next = month === 12 ? 1 : month + 1;
-    const overlay = SHOW_MONTH_SECTION && ui.cal ? `<div class="cal-view" role="dialog" aria-label="${esc(monthName(ui.cal))} 2027">
-      <div class="cal-view-bar"><button class="link" data-act="cal-close">${t("닫기", "Close")}</button><b>${esc(monthName(ui.cal))}</b><span></span></div>
-      <div class="cal-view-scroll"><img src="${calSrc(ui.cal)}" alt="${esc(monthName(ui.cal))} 2027"></div>
-    </div>` : "";
-    const monthSection = SHOW_MONTH_SECTION ? `
-      <div class="months" role="tablist" aria-label="${t("달력", "Calendar")}">${MONTHS.map((m) => `<button role="tab" data-act="plan-month" data-m="${m.n}" aria-selected="${m.n === month}">${S.lang === "en" ? m.short : m.ko}</button>`).join("")}</div>
-      ${themeHTML(month)}
-      <div class="row spread cal-nav"><button class="link" data-act="plan-month" data-m="${prev}">‹ ${esc(monthName(prev))}</button><b>${esc(monthName(month))}</b><button class="link" data-act="plan-month" data-m="${next}">${esc(monthName(next))} ›</button></div>
-      <div class="cal-scroll"><button class="cal-card" data-act="cal-open" data-m="${month}"><img src="${calSrc(month)}" alt="${esc(monthName(month))} 2027 ${t("달력", "calendar")}"></button></div>
-      <p class="sub center">${t("달력을 누르면 크게 볼 수 있습니다. 작은 화면에서는 밀어서 날짜를 볼 수 있습니다.", "Tap the calendar to open it larger. On a small screen, drag to read the dates.")}</p>` : "";
-    return `<div class="row spread"><h2>2027 HIM</h2>${savedButton()}</div>
-    <span class="sub">${t("일요일은 그룹에서 함께 읽고 나눕니다. 월요일–수요일에 함께 읽고, 줌은 일요일–수요일 오후 10시입니다. 토요일은 예습 영상입니다.", "Sunday is for reading and sharing in your group. Read together Monday through Wednesday, with Zoom Sunday through Wednesday at 10 PM. Saturday is the preview video.")} · ${md(PLAN.days[0].date)} – ${md(PLAN.days[PLAN.days.length - 1].date)}</span>
-    ${zoomBtn()}
-    <div class="road-prog"><span class="bar"><i style="width:${done / PLAN.days.length * 100}%"></i></span><span class="sub">${t("완료 " + done + " / " + PLAN.days.length, "Done " + done + " of " + PLAN.days.length)}</span></div>
-    ${SHOW_WEEK_ROAD ? weekRoadHTML(planWeekSunday()) : ""}
-    ${monthSection}
-    ${planListHTML()}
-    ${overlay}`;
-  }
-
   function settingsHTML() {
     const sampleDay = PLAN.days[0];
     const sample = S.program === "esv" ? "2027 HIM · English Standard Version" : (versesFor(sampleDay)[0] || { text: "" }).text;
@@ -1122,7 +996,7 @@
     const missing = d.passages.filter((p) => p.missing);
     const idx = PLAN.days.indexOf(d);
     const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
-    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Reading") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
@@ -1267,7 +1141,6 @@
       audience = "private";
     }
     ui.view = view;
-    if (view !== "plan") ui.cal = null;
     if (view !== "journal") ui.journalEdit = null;
     if (view === "community") loadFeed();
     else render();
@@ -1416,17 +1289,6 @@
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(CONTACT_ID).then(done).catch(() => toast(CONTACT_ID));
       else toast(CONTACT_ID);
     },
-    "plan-month"(el) {
-      ui.planMonth = +el.dataset.m; ui.cal = null; render();
-      const box = $(".months");
-      if (box) box.scrollIntoView({ block: "start" });
-    },
-    "plan-week"(el) {
-      ui.planWeek = shiftDay(planWeekSunday(), +el.dataset.d);
-      render();
-    },
-    "cal-open"(el) { if (!SHOW_MONTH_SECTION) return; ui.cal = +el.dataset.m; render(); },
-    "cal-close"() { ui.cal = null; render(); },
     "setup-lang"(el) { S.lang = el.dataset.v; saveS(); render(); },
     "setup-prog"(el) { ui.setup.program = el.dataset.v; render(); },
     "setup-go"() {
@@ -1450,7 +1312,7 @@
       $("#note").value = draft;
     },
     open(el) {
-      if (ui.view === "home" || ui.view === "plan" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
+      if (ui.view === "home" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
       ui.view = "read"; ui.chapter = 0; ui.id = el.dataset.id; render(); window.scrollTo(0, 0);
     },
     "journal-save"() {
@@ -1542,7 +1404,7 @@
   };
 
   document.addEventListener("click", (e) => { if (!e.target.closest(".pp")) progMenu(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { progMenu(false); if (ui.cal) { ui.cal = null; render(); } } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { progMenu(false); } });
   document.addEventListener("click", (e) => {
     const el = e.target.closest("[data-act]");
     if (el && acts[el.dataset.act]) acts[el.dataset.act](el);
