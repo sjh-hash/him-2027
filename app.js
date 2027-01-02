@@ -362,6 +362,7 @@
   }
 
   const ICONS = {
+    plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 10h18"/></svg>',
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg>',
     journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9 9h6M9 13h4" stroke-linecap="round"/></svg>',
     community: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>',
@@ -390,7 +391,7 @@
     } else {
       if (ui.view === "login") ui.view = S.onboarded && S.program ? "home" : "setup";
       if (ui.view === "journal" && !SHOW_JOURNAL) ui.view = "home";
-      v.innerHTML = ({ setup: setupHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
+      v.innerHTML = ({ setup: setupHTML, plan: planHTML, journal: journalHTML, community: communityHTML, soon: soonHTML, info: infoHTML, settings: settingsHTML }[ui.view] || homeHTML)();
     }
     v.querySelectorAll("[data-esv-verse]").forEach(node => {
       const details = node.closest("details");
@@ -409,7 +410,7 @@
     });
     const here = ui.view === "read" ? ui.back : ui.view;
     bar.hidden = ui.view === "setup" || ui.view === "login";
-    const tabs = [["home", t("홈", "Home")]];
+    const tabs = [["home", t("홈", "Home")], ["plan", t("통독", "Plan")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
     tabs.push(["community", t("커뮤니티", "Community")], ["soon", t("그룹", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
@@ -743,6 +744,59 @@
     </section>`;
   }
 
+  function shiftDay(k, n) {
+    const [y, m, d] = k.split("-").map(Number);
+    return dayKey(new Date(y, m - 1, d + n));
+  }
+  function weekTitle(sun) {
+    const [y, m] = sun.split("-").map(Number);
+    let n = 0;
+    for (let day = 1; day <= +sun.slice(8); day++) {
+      if (new Date(y, m - 1, day).getDay() === 0) n++;
+    }
+    const names = S.lang === "en" ? ["", "Week 1", "Week 2", "Week 3", "Week 4", "Week 5"] : ["", "첫째 주", "둘째 주", "셋째 주", "넷째 주", "다섯째 주"];
+    return monthName(m) + " · " + (names[n] || names[1]);
+  }
+
+  function planHTML() {
+    const first = PLAN.days[0].date, last = PLAN.days.at(-1).date;
+    const today = todayKey();
+    const selected = ui.planDate || (today >= shiftDay(first, -1) && today <= shiftDay(weekSunday(last), 6) ? today : focusDay().day.date);
+    const sun = weekSunday(selected);
+    const day = dayById(selected);
+    const videos = selected === shiftDay(sun, 6)
+      ? (VIDEOS.weeks[shiftDay(selected, 1)] || []).map(id => VIDEOS.all.find(v => v.id === id)).filter(Boolean)
+      : [];
+    const done = PLAN.days.filter(d => isRead(d.id)).length;
+    const arrow = (step, label, symbol) => {
+      const target = shiftDay(selected, step);
+      const disabled = weekSunday(target) < weekSunday(shiftDay(first, -1)) || weekSunday(target) > weekSunday(last);
+      return `<button class="link" data-act="plan-date" data-v="${target}" aria-label="${label}" ${disabled ? "disabled" : ""}>${symbol}</button>`;
+    };
+    return `<h2>${t("통독", "Reading plan")}</h2>
+      <span class="sub">${t("일요일은 그룹에서 함께 읽고 나눕니다. 일요일–수요일 오후 10시에 줌으로 함께 읽습니다. 토요일은 예습 영상입니다.", "Share with your group on Sundays. Read together on Zoom Sunday–Wednesday at 10 PM. Watch preview videos on Saturdays.")} · ${md(first)} – ${md(last)}</span>
+      ${streakHTML()}
+      <section class="soon-card plan-week">
+        <div class="row"><b>${weekTitle(sun)}</b>${arrow(-7,t("이전 주","Previous week"),"‹")}${arrow(7,t("다음 주","Next week"),"›")}</div>
+        <div class="plan-days">${Array.from({length:7}, (_, i) => {
+          const date = shiftDay(sun, i);
+          const read = isRead(date);
+          return `<button data-act="plan-date" data-v="${date}" aria-pressed="${date === selected}" aria-label="${dayStamp(date)}${read ? t(" 완료"," completed") : ""}" class="${read ? "completed" : ""}"><small>${weekdayName(date)}</small><b>${+date.slice(8)}</b></button>`;
+        }).join("")}</div>
+      </section>
+      <section class="soon-card plan-detail" aria-live="polite">
+        <span class="sub">${dayStamp(selected)}</span>
+        ${day ? `<strong>${esc(passageLabel(day))}</strong>
+          <span class="sub">${esc(eraName(day.era))} · ${isRead(day.id) ? t("완료","Completed") : selected > today ? t("예정","Upcoming") : t("미완료","Unread")}</span>
+          <button class="btn primary" data-act="open" data-id="${day.id}">${t("읽기","Read")} ›</button>` : ""}
+        ${videos.length ? `<strong>${t("토요일 예습 영상","Saturday preview")}</strong>${videos.map(videoLinkHTML).join("")}` : ""}
+        ${!day && !videos.length ? t("오늘은 정해진 읽기 분량이 없습니다.", "No reading scheduled for this day.") : ""}
+      </section>
+      <div><span class="bar"><i style="width:${done / PLAN.days.length * 100}%"></i></span>
+        <span class="sub">${t("완료","Completed")} ${done} / ${PLAN.days.length}</span>
+        <b>${readStatLine()}</b></div>`;
+  }
+
   function homeHTML() {
     const month = new Date().getMonth() + 1;
     const english = S.program === "esv";
@@ -997,7 +1051,7 @@
     const missing = d.passages.filter((p) => p.missing);
     const idx = PLAN.days.indexOf(d);
     const prev = PLAN.days[idx - 1], next = PLAN.days[idx + 1];
-    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
+    return `<div class="row spread"><button class="link" data-act="back">‹ ${ui.back === "plan" ? t("통독", "Plan") : ui.back === "journal" ? t("묵상", "Journal") : ui.back === "soon" ? t("그룹", "Group") : t("홈", "Home")}</button>${savedButton()}${progSwitch()}</div>
     <header class="p-head"><span class="sub">${md(d.date)} · ${esc(eraName(d.era))} · 2027 HIM</span>
     <h2>${esc(passageLabel(d))}</h2>
     <span class="sub">${isRead(d.id) ? t("읽음으로 표시됨", "Marked as read") : t("읽고 나서 완료를 눌러 주세요", "Mark it done after you read")}</span></header>
@@ -1312,8 +1366,9 @@
       render();
       $("#note").value = draft;
     },
+    "plan-date"(el) { ui.planDate = el.dataset.v; render(); },
     open(el) {
-      if (ui.view === "home" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
+      if (ui.view === "plan" || ui.view === "home" || ui.view === "soon" || ui.view === "journal") ui.back = ui.view;
       ui.view = "read"; ui.chapter = 0; ui.id = el.dataset.id; render(); window.scrollTo(0, 0);
     },
     "journal-save"() {

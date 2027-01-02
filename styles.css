@@ -321,3 +321,17 @@ html[lang=en] .home-week .week-road-open{grid-template-columns:5.6em 1fr}
 .home-week .week-road-row span{color:var(--done);font-size:16px}
 .home-week .week-road-row b{font-size:16px;font-weight:500}
 .home-week .week-road-check:not(.on){border-color:var(--muted);border-width:1px}
+
+.plan-week{padding:12px;color:var(--muted);border-radius:16px}
+.plan-week .row b{margin-right:auto}
+.plan-week .link{min-width:32px;min-height:40px;font-size:20px}
+.plan-week .link:disabled{opacity:.35}
+.plan-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.plan-days button{display:grid;justify-items:center;gap:4px;padding:0;font-weight:600;color:var(--muted)}
+.plan-days b{width:32px;line-height:32px;border-radius:50%;color:var(--ink)}
+.plan-days [aria-pressed=true] b{background:var(--done);color:white}
+.plan-days button:after{content:"";width:6px;height:6px;border-radius:50%}
+.plan-days .completed:after{background:var(--done)}
+.plan-detail strong{font-size:1.35em}
+.plan-detail .btn{width:100%;border-radius:99px}
+.plan-detail + div .sub{display:block;margin:4px 0}
