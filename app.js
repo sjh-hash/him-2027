@@ -410,7 +410,7 @@
     bar.hidden = ui.view === "setup" || ui.view === "login";
     const tabs = [["home", t("홈", "Home")]];
     if (SHOW_JOURNAL) tabs.push(["journal", t("묵상", "Journal")]);
-    tabs.push(["soon", t("그룹", "Group")], ["community", t("커뮤니티", "Community")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
+    tabs.push(["community", t("커뮤니티", "Community")], ["soon", t("그룹", "Group")], ["info", t("안내", "Info")], ["settings", t("설정", "Settings")]);
     bar.innerHTML = `<div class="tabs-${tabs.length}">${tabs.map(([k, l]) =>
       `<button data-act="nav" data-v="${k}"${here === k ? ' aria-current="page"' : ""}>${ICONS[k]}<span>${l}</span></button>`).join("")}</div>`;
     updateGroupBadge();
