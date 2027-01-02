@@ -38,6 +38,7 @@ export default async function community(req, context, stores) {
           !Number.isInteger(ref.chapter) || ref.chapter < 1 || ref.chapter > chapterCounts[ref.book]))
         return json({ error: "reference" }, 400);
       const reference = ref == null ? null : { book: ref.book, chapter: ref.chapter };
+      if (reference && typeof ref.dayId === "string" && /^2027-\d{2}-\d{2}$/.test(ref.dayId)) reference.dayId = ref.dayId;
       post = { ...post, text, photo: user.photo, reference };
     }
     if (!["all", "group", "private"].includes(visibility)) return json({ error: "visibility" }, 400);

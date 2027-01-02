@@ -6,6 +6,8 @@ const day = 24 * 60 * 60 * 1000;
 const nudgeKey = (code, from, to) => `nudges/${code}/${from}/${to}`;
 const read = (store, key) => store.get(key, { type: "json" });
 
+const codesOf = member => member?.codes || (member ? [member.code] : []);
+
 export default async function group(req, context, stores) {
   const user = readSession(req);
   if (!user) return json({ error: "login" }, 401);
@@ -18,28 +20,38 @@ export default async function group(req, context, stores) {
   const key = "membership/" + user.id;
   let membership = await read(groups, key);
 
+  const codes = codesOf(membership);
   if (req.method === "POST") {
     if (req.headers.get("content-type")?.split(";")[0] !== "application/json") return json({ error: "json" }, 415);
     const body = await req.json().catch(() => null);
     if (body?.action === "leave") {
       if (!membership || membership.code !== body.code) return json({ error: "changed" }, 409);
-      await groups.delete(key);
-      await groups.delete("members/" + membership.code + "/" + user.id);
-      return json({ group: null, people: [] });
-    }
-    if (body?.action === "nudge") {
+      const remaining = codes.filter(c => c !== body.code);
+      if (remaining.length) {
+        membership = { ...membership, codes: remaining, code: remaining[0] };
+        await groups.setJSON(key, membership);
+      } else {
+        membership = null;
+        await groups.delete(key);
+      }
+      await groups.delete("members/" + body.code + "/" + user.id);
+    } else if (body?.action === "switch") {
+      if (!codes.includes(body.code)) return json({ error: "changed" }, 409);
+      membership = { ...membership, code: body.code };
+      await groups.setJSON(key, membership);
+    } else if (body?.action === "nudge") {
       const target = body.target;
       if (!membership || membership.code !== body.code) return json({ error: "changed" }, 409);
       if (typeof target !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(target) || target === user.id)
         return json({ error: "target" }, 400);
       const recipient = await read(groups, "membership/" + target);
-      if (recipient?.code !== membership.code) return json({ error: "changed" }, 409);
+      if (!codesOf(recipient).includes(membership.code)) return json({ error: "changed" }, 409);
       const pair = nudgeKey(membership.code, user.id, target);
       const last = await read(groups, pair);
       if (sentToday(last)) return json({ error: "recent" }, 429);
       await groups.setJSON(pair, { at: now });
     } else {
-      if (membership) return json({ error: "changed" }, 409);
+      if (membership && body?.add !== true) return json({ error: "changed" }, 409);
       let code;
       if (body?.action === "create") {
         const name = typeof body.name === "string" && body.name.trim();
@@ -53,7 +65,7 @@ export default async function group(req, context, stores) {
         if (!/^(?:[A-HJ-NP-Z2-9]{8}|[A-F0-9]{12})$/.test(code) || !await read(groups, "groups/" + code)) return json({ error: "code" }, 404);
       } else return json({ error: "action" }, 400);
 
-      membership = { code, name: user.name, photo: user.photo };
+      membership = { code, codes: [...new Set([...codes, code])], name: user.name, photo: user.photo };
       await groups.setJSON("members/" + code + "/" + user.id, { member: true });
       await groups.setJSON(key, membership);
     }
@@ -69,7 +81,7 @@ export default async function group(req, context, stores) {
   const people = await Promise.all(blobs.map(async (blob) => {
     const id = blob.key.slice(prefix.length);
     const member = await read(groups, "membership/" + id);
-    if (member?.code !== code) return null;
+    if (!codesOf(member).includes(code)) return null;
     const [saved, sent, received] = await Promise.all([
       read(progress, "user:" + id),
       id !== user.id && read(groups, nudgeKey(code, user.id, id)),
@@ -85,5 +97,9 @@ export default async function group(req, context, stores) {
       streak: saved?.streak || 0
     };
   }));
-  return json({ resetsAt: nextMidnight(now, today), group: { name: info.name, code }, people: people.filter(Boolean) });
+  const joined = await Promise.all(codesOf(membership).map(async c => {
+    const item = c === code ? info : await read(groups, "groups/" + c);
+    return item && { code: c, name: item.name };
+  }));
+  return json({ joined: joined.filter(Boolean), resetsAt: nextMidnight(now, today), group: { name: info.name, code }, people: people.filter(Boolean) });
 }

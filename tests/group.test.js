@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import group from "../netlify/functions/group.js";
+import community from "../netlify/functions/community.js";
 import { sessionCookie } from "../netlify/functions/_lib.js";
 
 function memoryStore() {
@@ -80,4 +81,34 @@ test("signed-in accounts only see their current group's streaks", async () => {
   await request("c", join(b.group.code));
   assert.deepEqual((await request("a")).people.map(p => p.id), ["a","d"]);
   assert.equal((await request("b")).people.find(p => p.id === "c").streak, 9);
+});
+
+test("switching groups preserves membership and separates session reflections", async () => {
+  process.env.SESSION_SECRET = crypto.randomUUID();
+  const stores = { groups: memoryStore(), progress: memoryStore() };
+  async function call(id, action, handler = group, status = 200) {
+    const req = new Request("https://example.org/api/test?scope=group", {
+      method: action ? "POST" : "GET",
+      headers: { cookie: sessionCookie({id, name:id}).split(";")[0], "Content-Type":"application/json" },
+      body: JSON.stringify(action)
+    });
+    const res = await handler(req, {}, stores);
+    assert.equal(res.status, status);
+    return res.json();
+  }
+  const first = (await call("a", {action:"create", name:"First"})).group.code;
+  const second = (await call("b", {action:"create", name:"Second"})).group.code;
+  await call("b", {action:"switch", code:first}, group, 409);
+  const both = await call("a", {action:"join", code:second, add:true});
+  assert.deepEqual(both.joined.map(g => g.code), [first, second]);
+  const reference = {book:0, chapter:6, dayId:"2027-01-03"};
+  const post = {action:"create", visibility:"group", text:"Session", code:second, reference};
+  await call("a", post, community);
+  assert.deepEqual((await call("a", undefined, community)).posts[0].reference, reference);
+  await call("a", {action:"switch", code:first});
+  assert.deepEqual((await call("a", undefined, community)).posts, []);
+  await call("a", post, community, 409);
+  assert.equal((await call("b")).people.length, 2);
+  assert.equal((await call("a", {action:"leave", code:first})).group.code, second);
+  await call("a", {action:"switch", code:first}, group, 409);
 });
